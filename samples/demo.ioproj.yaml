@@ -1,0 +1,546 @@
+schemaVersion: 1
+name: Demo (XM3.5-style)
+notes: Example project generated from the sample library. Part data is unverified.
+cabinets:
+- id: cab-735c9db6
+  name: Main Cabinet
+- id: cab-9abf46f9
+  name: UFF Cabinet
+supplyBuses:
+- id: sb-db19c0a7
+  name: Main 24V
+  voltage: 24V
+  cabinetId: cab-735c9db6
+- id: sb-a61def24
+  name: Main 0V (24V system)
+  voltage: 24V
+  cabinetId: cab-735c9db6
+- id: sb-16697b64
+  name: UFF 5V
+  voltage: 5V
+  cabinetId: cab-9abf46f9
+tree:
+- id: n-f95db87c
+  name: Column
+  kind: Group
+  cabinetId: cab-735c9db6
+  children:
+  - id: n-2cb544d2
+    name: Y Axis
+    kind: Group
+    children:
+    - id: d-d5e0b350
+      name: Y Motor
+      kind: Device
+      definitionId: beckhoff-am8033-oct
+    - id: d-164e1878
+      name: Y Homing Sensor
+      kind: Device
+      definitionId: panasonic-gx-h8a-p
+  - id: n-130f356c
+    name: Z Axis
+    kind: Group
+    children:
+    - id: d-1b2f5273
+      name: Z Motor
+      kind: Device
+      definitionId: beckhoff-am8033-oct
+    - id: d-e9e5d53e
+      name: Z Homing Sensor
+      kind: Device
+      definitionId: panasonic-gx-h8a-p
+- id: n-5d388281
+  name: HMI
+  kind: Group
+  cabinetId: cab-735c9db6
+  children:
+  - id: d-70ac8963
+    name: Stacklight
+    kind: Device
+    definitionId: generic-stacklight-rgb-buzzer
+  - id: d-330e837f
+    name: HMI E-Stop
+    kind: Device
+    definitionId: generic-estop-2ch
+- id: n-7a2c9a4c
+  name: UFF
+  kind: Group
+  cabinetId: cab-9abf46f9
+  children:
+  - id: n-01224a2e
+    name: Main Station
+    kind: Group
+    children:
+    - id: n-6fa1b017
+      name: Feeding
+      kind: Group
+      children:
+      - id: d-6bdfd7cf
+        name: Feed Encoder 1
+        kind: Device
+        definitionId: generic-ssi-encoder-5v
+      - id: d-49be3712
+        name: Feed Encoder 2
+        kind: Device
+        definitionId: generic-ssi-encoder-5v
+      - id: d-13da86e8
+        name: Feed Encoder 3
+        kind: Device
+        definitionId: generic-ssi-encoder-5v
+      - id: d-319492a7
+        name: Feed Encoder 4
+        kind: Device
+        definitionId: generic-ssi-encoder-5v
+    - id: n-5f2d0458
+      name: Clamping
+      kind: Group
+      children:
+      - id: d-e623137d
+        name: Top Load Cell
+        kind: Device
+        definitionId: generic-analog-0p5-4p5v
+      - id: d-677f774f
+        name: Bottom Load Cell
+        kind: Device
+        definitionId: generic-analog-0p5-4p5v
+      - id: d-fe0c3973
+        name: Top Clamp Stepper
+        kind: Device
+        definitionId: generic-stepper-motor
+      - id: d-e0673723
+        name: Bottom Clamp Stepper
+        kind: Device
+        definitionId: generic-stepper-motor
+hardware:
+- id: hw-6d143447
+  designation: EL1809(1)
+  definitionId: beckhoff-el1809
+  cabinetId: cab-735c9db6
+- id: hw-d90f4a18
+  designation: EL2008(1)
+  definitionId: beckhoff-el2008
+  cabinetId: cab-735c9db6
+- id: hw-53c766e9
+  designation: EL1904(1)
+  definitionId: beckhoff-el1904
+  cabinetId: cab-735c9db6
+- id: hw-b62d34cc
+  designation: EL7221-9014(1)
+  definitionId: beckhoff-el7221-9014
+  cabinetId: cab-735c9db6
+- id: hw-37205b3f
+  designation: EL3068(1)
+  definitionId: beckhoff-el3068
+  cabinetId: cab-9abf46f9
+- id: hw-0a55e320
+  designation: EL5002(1)
+  definitionId: beckhoff-el5002
+  cabinetId: cab-9abf46f9
+- id: hw-a62e09d6
+  designation: EL7062(1)
+  definitionId: beckhoff-el7062
+  cabinetId: cab-9abf46f9
+assignments:
+- deviceId: d-164e1878
+  connectionId: out
+  hardwareId: hw-6d143447
+  channelId: di1
+- deviceId: d-e9e5d53e
+  connectionId: out
+  hardwareId: hw-6d143447
+  channelId: di2
+- deviceId: d-164e1878
+  connectionId: supply
+  supplyBusId: sb-db19c0a7
+- deviceId: d-164e1878
+  connectionId: common
+  supplyBusId: sb-a61def24
+- deviceId: d-d5e0b350
+  connectionId: motor
+  hardwareId: hw-b62d34cc
+  channelId: m1
+- deviceId: d-70ac8963
+  connectionId: red
+  hardwareId: hw-d90f4a18
+  channelId: do1
+- deviceId: d-70ac8963
+  connectionId: green
+  hardwareId: hw-d90f4a18
+  channelId: do2
+- deviceId: d-330e837f
+  connectionId: ch1
+  hardwareId: hw-53c766e9
+  channelId: si1
+- deviceId: d-330e837f
+  connectionId: ch2
+  hardwareId: hw-53c766e9
+  channelId: si2
+- deviceId: d-e623137d
+  connectionId: signal
+  hardwareId: hw-37205b3f
+  channelId: ai1
+- deviceId: d-e623137d
+  connectionId: supply
+  supplyBusId: sb-16697b64
+- deviceId: d-6bdfd7cf
+  connectionId: ssi
+  hardwareId: hw-0a55e320
+  channelId: ssi1
+- deviceId: d-49be3712
+  connectionId: ssi
+  hardwareId: hw-0a55e320
+  channelId: ssi2
+definitions:
+  devices:
+  - id: beckhoff-am8033-oct
+    manufacturer: Beckhoff
+    partNumber: AM8033 (OCT)
+    description: Servo motor with OCT one-cable feedback
+    notes: Verify motor variant / feedback option.
+    connections:
+    - id: motor
+      name: Motor (power + OCT)
+      type: MotorPower
+      attributes:
+        motorType: Servo
+        feedback: OCT
+  - id: panasonic-gx-h8a-p
+    manufacturer: Panasonic
+    partNumber: GX-H8A-P
+    description: Inductive proximity sensor, PNP output
+    notes: Verify against datasheet.
+    connections:
+    - id: out
+      name: Output
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: supply
+      name: +V
+      type: Supply
+      attributes:
+        voltage: 24V
+    - id: common
+      name: 0V
+      type: Common
+      attributes:
+        voltage: 24V
+  - id: generic-stacklight-rgb-buzzer
+    manufacturer: Generic
+    partNumber: STACKLIGHT-RGB-BZ
+    description: Stack light, red/green/blue + buzzer, 24V (example)
+    connections:
+    - id: red
+      name: Red
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: green
+      name: Green
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: blue
+      name: Blue
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: buzzer
+      name: Buzzer
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: common
+      name: 0V
+      type: Common
+      attributes:
+        voltage: 24V
+  - id: generic-estop-2ch
+    manufacturer: Generic
+    partNumber: ESTOP-2NC
+    description: E-stop, two NC contacts (example)
+    connections:
+    - id: ch1
+      name: Contact 1
+      type: SafeInput
+    - id: ch2
+      name: Contact 2
+      type: SafeInput
+  - id: generic-ssi-encoder-5v
+    manufacturer: Generic
+    partNumber: SSI-ENC-5V
+    description: Generic SSI absolute encoder, 5V supply (example)
+    connections:
+    - id: ssi
+      name: SSI (Dat+/Dat-/Clk+/Clk-)
+      type: SSI
+    - id: supply
+      name: +5V
+      type: Supply
+      attributes:
+        voltage: 5V
+    - id: common
+      name: 0V
+      type: Common
+      attributes:
+        voltage: 5V
+  - id: generic-analog-0p5-4p5v
+    manufacturer: Generic
+    partNumber: XDCR-0.5-4.5V
+    description: Generic transducer, 0.5-4.5V output, 5V supply (example)
+    connections:
+    - id: signal
+      name: Signal
+      type: AnalogInput
+      attributes:
+        signalRange: 0.5-4.5V
+    - id: supply
+      name: +5V
+      type: Supply
+      attributes:
+        voltage: 5V
+    - id: common
+      name: 0V
+      type: Common
+      attributes:
+        voltage: 5V
+  - id: generic-stepper-motor
+    manufacturer: Generic
+    partNumber: STEPPER-2PH
+    description: Generic 2-phase stepper motor (example)
+    connections:
+    - id: motor
+      name: Motor
+      type: MotorPower
+      attributes:
+        motorType: Stepper
+  hardware:
+  - id: beckhoff-el1809
+    manufacturer: Beckhoff
+    partNumber: EL1809
+    description: 16-ch digital input 24V
+    channels:
+    - id: di1
+      label: 1
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di2
+      label: 2
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di3
+      label: 3
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di4
+      label: 4
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di5
+      label: 5
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di6
+      label: 6
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di7
+      label: 7
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di8
+      label: 8
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di9
+      label: 9
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di10
+      label: 10
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di11
+      label: 11
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di12
+      label: 12
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di13
+      label: 13
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di14
+      label: 14
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di15
+      label: 15
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+    - id: di16
+      label: 16
+      type: DigitalInput
+      attributes:
+        voltage: 24V
+  - id: beckhoff-el2008
+    manufacturer: Beckhoff
+    partNumber: EL2008
+    description: 8-ch digital output 24V
+    channels:
+    - id: do1
+      label: 1
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: do2
+      label: 2
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: do3
+      label: 3
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: do4
+      label: 4
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: do5
+      label: 5
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: do6
+      label: 6
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: do7
+      label: 7
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+    - id: do8
+      label: 8
+      type: DigitalOutput
+      attributes:
+        voltage: 24V
+  - id: beckhoff-el1904
+    manufacturer: Beckhoff
+    partNumber: EL1904
+    description: 4-ch TwinSAFE digital input
+    channels:
+    - id: si1
+      label: 1
+      type: SafeInput
+    - id: si2
+      label: 2
+      type: SafeInput
+    - id: si3
+      label: 3
+      type: SafeInput
+    - id: si4
+      label: 4
+      type: SafeInput
+  - id: beckhoff-el7221-9014
+    manufacturer: Beckhoff
+    partNumber: EL7221-9014
+    description: 1-ch compact servo terminal, OCT
+    channels:
+    - id: m1
+      label: 1
+      type: MotorPower
+      attributes:
+        motorType: Servo
+        feedback: OCT
+  - id: beckhoff-el3068
+    manufacturer: Beckhoff
+    partNumber: EL3068
+    description: 8-ch analog input 0-10V
+    channels:
+    - id: ai1
+      label: 1
+      type: AnalogInput
+      attributes:
+        signalRange: 0-10V
+    - id: ai2
+      label: 2
+      type: AnalogInput
+      attributes:
+        signalRange: 0-10V
+    - id: ai3
+      label: 3
+      type: AnalogInput
+      attributes:
+        signalRange: 0-10V
+    - id: ai4
+      label: 4
+      type: AnalogInput
+      attributes:
+        signalRange: 0-10V
+    - id: ai5
+      label: 5
+      type: AnalogInput
+      attributes:
+        signalRange: 0-10V
+    - id: ai6
+      label: 6
+      type: AnalogInput
+      attributes:
+        signalRange: 0-10V
+    - id: ai7
+      label: 7
+      type: AnalogInput
+      attributes:
+        signalRange: 0-10V
+    - id: ai8
+      label: 8
+      type: AnalogInput
+      attributes:
+        signalRange: 0-10V
+  - id: beckhoff-el5002
+    manufacturer: Beckhoff
+    partNumber: EL5002
+    description: 2-ch SSI encoder interface
+    channels:
+    - id: ssi1
+      label: 1
+      type: SSI
+    - id: ssi2
+      label: 2
+      type: SSI
+  - id: beckhoff-el7062
+    manufacturer: Beckhoff
+    partNumber: EL7062
+    description: 2-ch stepper motor terminal
+    channels:
+    - id: m1
+      label: 1
+      type: MotorPower
+      attributes:
+        motorType: Stepper
+    - id: m2
+      label: 2
+      type: MotorPower
+      attributes:
+        motorType: Stepper

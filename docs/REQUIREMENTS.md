@@ -107,11 +107,9 @@ Catalog data is **entered and maintained by hand**. The app ships with only a ha
 | `ConnectionDefinition` | One requirement of a device: local ID, name, **interface type**, **attributes**, optional `currentDraw_mA` for supply connections |
 | `HardwareDefinition` | A Beckhoff part (terminal, drive, coupler, supply terminal…): part number, description, list of `ChannelDefinition`s, optional supply capacity |
 | `ChannelDefinition` | One resource on the hardware: local ID, number/label, **interface type**, **attributes**, whether it is exclusive |
-| `DeviceInstance` | A placed device: ID, name/designation, definition ID, cabinet (§7), notes, reviewed flag |
-| `HardwareInstance` | A placed hardware part: ID, designation (e.g. "EL1809(1)"), definition ID, cabinet, bus, **position in bus order** |
-| `Node` | A tree node: either a **group** (assembly/area/function, with children) or a **device** (points to a `DeviceInstance`). Nesting can be any depth |
+| `HardwareInstance` | A placed hardware part: ID, designation (e.g. "EL1809(1)"), definition ID, cabinet. **Its order among the cabinet's hardware is the E-bus order** |
+| `Node` | A tree node: either a **group** (assembly/area/function, with children) or a **device** (a placed device: definition ID, cabinet override (§7), notes, reviewed flag). A device node's ID *is* the device's identity. Nesting can be any depth |
 | `Cabinet` | An electrical cabinet (Main, UFF…) |
-| `Bus` | An ordered E-bus/EtherCAT segment within a cabinet. It holds hardware instances in order |
 | `SupplyBus` | A DC supply rail, e.g. "Main 24V", "UFF 5V (EL9505)": voltage, cabinet, optional capacity |
 | `Assignment` | One link from a device connection `(deviceInstanceId, connectionId)` to a target (§8) |
 
@@ -137,7 +135,7 @@ The machine tree (where a device *is*) and cabinets (where it is *wired to*) are
 
 | Group | Types |
 | --- | --- |
-| Discrete | `DigitalInput`, `DigitalOutput` (from the PLC's point of view) |
+| Discrete | `DigitalInput`, `DigitalOutput` (standard, PNP/sourcing — the common case), `DigitalInputNPN`, `DigitalOutputNPN` (sinking). Direction is from the PLC's point of view. PNP and NPN are separate types, not an attribute, so a mismatch is simply a type mismatch |
 | Analog | `AnalogInput`, `AnalogOutput` |
 | Safety | `SafeInput`, `SafeOutput` (TwinSAFE; separate from standard I/O) |
 | Feedback | `SSI`, `IncrementalEncoder`, `OCT`, `Resolver`, ... |
@@ -152,7 +150,6 @@ Each connection and each channel carries a small set of key/value attributes. Th
 | Attribute | Applies to | Examples |
 | --- | --- | --- |
 | `voltage` | Digital, power, analog | `24V`, `5V`, `48V` |
-| `logic` | Digital | `PNP`, `NPN` |
 | `signalRange` | Analog | `0-10V`, `0.5-4.5V`, `4-20mA` |
 | `motorType` | MotorPower | `Servo`, `Stepper`, `Induction`, `Spindle`... |
 | `feedback` | Motor/feedback | `OCT`, `SSI`, `Resolver`, `Incremental`... |
@@ -270,7 +267,7 @@ Plain WPF controls. No styling work beyond being readable.
 8. Library import/export and update-from-library reconciliation.
 9. CSV/Markdown outputs.
 
-**First end-to-end slice:** add a 24V PNP sensor and an EL1809 → assign the sensor's DI to ch1 and its supply to a 24V bus → save → reopen → delete the sensor → ch1 is free and nothing else has changed.
+**First end-to-end slice:** add a 24V PNP sensor (`DigitalInput`) and an EL1809 → assign the sensor's DI to ch1 and its supply to a 24V bus → save → reopen → delete the sensor → ch1 is free and nothing else has changed.
 
 ## 15. Acceptance tests
 
@@ -279,7 +276,7 @@ Plain WPF controls. No styling work beyond being readable.
 - [ ] Two identical terminals whose channels can be told apart by instance.
 - [ ] An assignment to an exclusive channel that is already taken is blocked.
 - [ ] A **servo motor cannot be assigned to a stepper channel**; a missing attribute shows as Unverified.
-- [ ] A PNP sensor can't go on an NPN-only input; a 24V supply can't go on a 5V bus.
+- [ ] An NPN sensor (`DigitalInputNPN`) can't go on a standard (PNP) `DigitalInput` channel; a 24V supply can't go on a 5V bus.
 - [ ] Deleting an assigned device frees its channels; all other assignments are unchanged.
 - [ ] Renaming/moving a device keeps its links. Changing a group's default cabinet updates inherited devices and flags cross-cabinet links.
 - [ ] Every supply connection is assigned, on a bus, via-interface or listed as unsupplied; bus current totals are correct.
@@ -308,74 +305,13 @@ The tool does the engineering bookkeeping. It does **not** certify that an elect
 - Whether drag-and-drop assignment is worth doing early.
 - Where shared libraries live (a network folder or a Git repo); this is only a process question, the app just reads and writes files.
 
-## Appendix: illustrative YAML
+## Appendix: file format
 
-*Shape only. The part data is simplified and unverified.*
+See `samples/demo.ioproj.yaml` for a real project file written by the app, and `PlcIoPlanner/Library/sample.iolib.yaml` for a library file. Both are plain YAML.
 
-```yaml
-# example.ioproj.yaml
-schemaVersion: 1
-name: XM3.5
-cabinets:
-  - id: cab-main
-    name: Main Cabinet
-  - id: cab-uff
-    name: UFF Cabinet
-supplyBuses:
-  - id: sb-main-24v
-    name: Main 24V
-    cabinetId: cab-main
-    voltage: 24V
-    capacity_mA: 10000
-buses:
-  - id: bus-main
-    name: Main E-bus
-    cabinetId: cab-main
-    hardware: [hw-el1809-1]          # order = E-bus order
-tree:
-  - id: n-column
-    name: Column
-    kind: group
-    defaultCabinetId: cab-main
-    children:
-      - id: n-y-axis
-        name: Y Axis
-        kind: group
-        children:
-          - id: n-y-home
-            kind: device
-            deviceId: d-y-home
-devices:
-  - id: d-y-home
-    name: Y Homing Sensor
-    definitionId: panasonic-gx-h8a-p
-    # cabinetId omitted -> inherited from tree
-hardware:
-  - id: hw-el1809-1
-    designation: EL1809(1)
-    definitionId: beckhoff-el1809
-    cabinetId: cab-main
-assignments:
-  - deviceId: d-y-home
-    connectionId: out
-    target: { hardwareId: hw-el1809-1, channelId: di1 }
-  - deviceId: d-y-home
-    connectionId: supply
-    target: { supplyBusId: sb-main-24v }
-definitions:                          # embedded copies of the library items used
-  devices:
-    - id: panasonic-gx-h8a-p
-      manufacturer: Panasonic
-      partNumber: GX-H8A-P
-      connections:
-        - { id: out,    name: Output, type: DigitalInput, attributes: { voltage: 24V, logic: PNP } }
-        - { id: supply, name: +V,     type: Supply,       attributes: { voltage: 24V }, currentDraw_mA: 15 }
-        - { id: common, name: 0V,     type: Common,       attributes: { voltage: 24V } }
-  hardware:
-    - id: beckhoff-el1809
-      partNumber: EL1809
-      description: 16-ch digital input 24V
-      channels:
-        - { id: di1, number: 1, type: DigitalInput, attributes: { voltage: 24V, logic: PNP } }
-        # ... di2..di16
-```
+Notes on the format as implemented:
+
+- Devices live directly in the `tree` (`kind: Device`, `definitionId`, optional `cabinetId` override). There is no separate device list.
+- Hardware order within a cabinet is the E-bus order. Separate bus segments within a cabinet (e.g. EK1110 extensions) are not modelled yet.
+- An assignment has `deviceId` + `connectionId`, then either `hardwareId` + `channelId` or `supplyBusId`.
+- `definitions` holds the embedded copies of the library entries the project uses.

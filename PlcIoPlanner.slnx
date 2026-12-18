@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="PlcIoPlanner.Tests/PlcIoPlanner.Tests.csproj" />
+  <Project Path="PlcIoPlanner/PlcIoPlanner.csproj" />
+</Solution>
