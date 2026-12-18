@@ -25,7 +25,7 @@ Everything the app keeps for itself is in a `Data` folder next to `PlcIoPlanner.
 
 | File | What it is |
 | --- | --- |
-| `Data\library.iolib.yaml` | The local library; created from `Library\sample.iolib.yaml` on first run. Edit it in a text editor for now, then use **Library → Reload library** |
+| `Data\library.iolib.yaml` | The local library; created from `Library\sample.iolib.yaml` on first run. Edit it with **Library → Edit library** |
 | `Data\settings.yaml` | Remote library path and the last project folder |
 | `Data\sync-base.iolib.yaml` | The remote library as it was at the last sync; lets the app tell who changed what |
 | `Data\Projects\` | Where the project Open/Save dialogs start the first time |

@@ -221,40 +221,52 @@ public static class LibrarySyncService
 
     // ---- Parts: a definition split into fields and connections/channels ----
 
+    /// <summary>
+    /// A definition split into the parts a merge works with: each field, each connector, each
+    /// connection/channel (as a whole), and the order of the connections/channels.
+    /// </summary>
     public static List<DefPart> Parts(object? def)
     {
+        if (def is not IDefinition d) return [];
+
         static DefPart Scalar(string key, string label, string? v) => new(key, label, v ?? "", "s:" + (v ?? ""), v ?? "");
         static string Attrs(Dictionary<string, string> a) => a.Count == 0 ? "" : " · " + string.Join(", ", a.Select(kv => $"{kv.Key}={kv.Value}"));
+        static string Extra(string label, string? v) => string.IsNullOrEmpty(v) ? "" : $" · {label}{v}";
+        static string Port(IPortDefinition p, string name) =>
+            $"{name} · {p.Type}{Attrs(p.Attributes)}{Extra("connector ", p.Connector)}{Extra("pins ", p.Pins)}{Extra("wire ", p.Wire)}{Extra("", p.Notes)}";
 
-        switch (def)
+        var parts = new List<DefPart>
         {
-            case DeviceDefinition d:
-                return
-                [
-                    Scalar("manufacturer", "Manufacturer", d.Manufacturer),
-                    Scalar("partNumber", "Part number", d.PartNumber),
-                    Scalar("description", "Description", d.Description),
-                    Scalar("notes", "Notes", d.Notes),
-                    .. d.Connections.Select(c => new DefPart("item:" + c.Id, $"Connection '{c.Id}'",
-                        $"{c.Name} · {c.Type}{Attrs(c.Attributes)}{(c.CurrentDraw_mA is { } mA ? $" · {mA} mA" : "")}",
-                        YamlFiles.ToYaml(c), c)),
-                    Order("Connection order", d.Connections.Select(c => c.Id)),
-                ];
-            case HardwareDefinition h:
-                return
-                [
-                    Scalar("manufacturer", "Manufacturer", h.Manufacturer),
-                    Scalar("partNumber", "Part number", h.PartNumber),
-                    Scalar("description", "Description", h.Description),
-                    Scalar("notes", "Notes", h.Notes),
-                    .. h.Channels.Select(c => new DefPart("item:" + c.Id, $"Channel '{c.Id}'",
-                        $"{c.Label} · {c.Type}{Attrs(c.Attributes)}{(c.Shared ? " · shared" : "")}",
-                        YamlFiles.ToYaml(c), c)),
-                    Order("Channel order", h.Channels.Select(c => c.Id)),
-                ];
-            default:
-                return [];
+            Scalar("manufacturer", "Manufacturer", d.Manufacturer),
+            Scalar("partNumber", "Part number", d.PartNumber),
+            Scalar("description", "Description", d.Description),
+            Scalar("category", "Category", d.Category),
+            Scalar("orderCode", "Order code", d.OrderCode),
+            Scalar("datasheet", "Datasheet", d.Datasheet),
+            new("verified", "Verified",
+                d.Verified == null ? "(not verified)" : $"by {(d.Verified.By == "" ? "?" : d.Verified.By)} on {d.Verified.Date}",
+                "v:" + (d.Verified == null ? "" : YamlFiles.ToYaml(d.Verified)), d.Verified),
+            Scalar("notes", "Notes", d.Notes),
+        };
+        parts.AddRange(d.Connectors.Select(c => new DefPart("connector:" + c.Id, $"Connector '{c.Id}'",
+            $"{c.Name}{Extra("", c.Type)}{Extra("", c.Notes)}", YamlFiles.ToYaml(c), c)));
+
+        switch (d)
+        {
+            case DeviceDefinition dev:
+                parts.AddRange(dev.Connections.Select(c => new DefPart("item:" + c.Id, $"Connection '{c.Id}'",
+                    Port(c, c.Name) + (c.CurrentDraw_mA is { } mA ? $" · {mA} mA" : "") + Extra("supplied by ", c.SuppliedBy),
+                    YamlFiles.ToYaml(c), c)));
+                parts.Add(Order("Connection order", dev.Connections.Select(c => c.Id)));
+                break;
+            case HardwareDefinition hw:
+                parts.AddRange(hw.Channels.Select(c => new DefPart("item:" + c.Id, $"Channel '{c.Id}'",
+                    Port(c, c.Label) + (c.Shared ? " · shared" : ""),
+                    YamlFiles.ToYaml(c), c)));
+                parts.Add(Order("Channel order", hw.Channels.Select(c => c.Id)));
+                break;
         }
+        return parts;
 
         static DefPart Order(string label, IEnumerable<string> ids)
         {
@@ -321,17 +333,22 @@ public static class LibrarySyncService
         static string IdOf(object o) => o switch { ConnectionDefinition c => c.Id, ChannelDefinition c => c.Id, _ => "" };
         static string? NullIfEmpty(string? s) => string.IsNullOrEmpty(s) ? null : s;
 
-        return item.Kind == DefKind.Device
-            ? new DeviceDefinition
-            {
-                Id = item.Id, Manufacturer = Text("manufacturer") ?? "", PartNumber = Text("partNumber") ?? "",
-                Description = Text("description") ?? "", Notes = NullIfEmpty(Text("notes")), Connections = Items<ConnectionDefinition>(),
-            }
-            : new HardwareDefinition
-            {
-                Id = item.Id, Manufacturer = Text("manufacturer") ?? "", PartNumber = Text("partNumber") ?? "",
-                Description = Text("description") ?? "", Notes = NullIfEmpty(Text("notes")), Channels = Items<ChannelDefinition>(),
-            };
+        IDefinition result = item.Kind == DefKind.Device
+            ? new DeviceDefinition { Connections = Items<ConnectionDefinition>() }
+            : new HardwareDefinition { Channels = Items<ChannelDefinition>() };
+        result.Id = item.Id;
+        result.Manufacturer = Text("manufacturer") ?? "";
+        result.PartNumber = Text("partNumber") ?? "";
+        result.Description = Text("description") ?? "";
+        result.Category = NullIfEmpty(Text("category"));
+        result.OrderCode = NullIfEmpty(Text("orderCode"));
+        result.Datasheet = NullIfEmpty(Text("datasheet"));
+        result.Verified = rows.FirstOrDefault(r => r.Key == "verified") is { } v && Chosen(v)?.Value is VerifiedInfo vi ? YamlFiles.Clone(vi) : null;
+        result.Notes = NullIfEmpty(Text("notes"));
+        result.Connectors = rows.Where(r => r.Key.StartsWith("connector:"))
+            .Select(r => Chosen(r)?.Value as ConnectorDefinition).OfType<ConnectorDefinition>()
+            .Select(YamlFiles.Clone).ToList();
+        return result;
     }
 
     /// <summary>Replaces, adds (at the end) or removes (value null) one entry. The value is copied.</summary>

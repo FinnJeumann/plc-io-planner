@@ -9,6 +9,7 @@ public enum ConnStatus
     Incompatible,   // assigned, but no longer compatible (e.g. a definition changed) - needs attention
     Unassigned,     // signal/interface with no channel
     Unsupplied,     // Supply/Common with no terminal point or bus
+    SuppliedVia,    // Supply/Common powered through another connection of the device (e.g. IO-Link), which is assigned
 }
 
 /// <summary>One row of a device's connection list, with everything the Details panel shows.</summary>
@@ -59,12 +60,26 @@ public class AnalysisService(ProjectService ps, AssignmentService assign)
         var def = ps.DeviceDef(device.DefinitionId);
         if (def == null) return [];
         var cab = ps.EffectiveCabinetId(device);
-        return def.Connections.Select(c => BuildRow(device, c, cab)).ToList();
+        return def.Connections.Select(c => BuildRow(device, def, c, cab)).ToList();
     }
 
-    private ConnectionRow BuildRow(Node device, ConnectionDefinition conn, string? deviceCabinet)
+    private ConnectionRow BuildRow(Node device, DeviceDefinition def, ConnectionDefinition conn, string? deviceCabinet)
     {
         var a = assign.Find(device.Id, conn.Id);
+        if (a == null && InterfaceTypes.IsPower(conn.Type) && !string.IsNullOrEmpty(conn.SuppliedBy))
+        {
+            // Powered through another connection of the same device: supplied once that one is assigned.
+            var via = def.Connections.FirstOrDefault(c => c.Id == conn.SuppliedBy);
+            var viaName = via?.Name ?? conn.SuppliedBy;
+            var viaAssigned = via != null && assign.Find(device.Id, via.Id) != null;
+            return new ConnectionRow
+            {
+                Device = device, Connection = conn,
+                Status = viaAssigned ? ConnStatus.SuppliedVia : ConnStatus.Unsupplied,
+                AssignedTo = $"via {viaName}",
+                Note = viaAssigned ? "" : $"supplied via {viaName}, which is not assigned",
+            };
+        }
         if (a == null)
             return new ConnectionRow
             {
@@ -110,7 +125,9 @@ public class AnalysisService(ProjectService ps, AssignmentService assign)
     /// <summary>Required/assigned/free per cabinet and interface type. This replaces the hand-counted columns.</summary>
     public List<CountRow> Counts()
     {
-        var rows = AllConnectionRows();
+        var rows = AllConnectionRows()
+            // Power supplied through another connection needs no terminal point of its own.
+            .Where(r => !(InterfaceTypes.IsPower(r.Type) && !string.IsNullOrEmpty(r.Connection.SuppliedBy))).ToList();
         var cabinetIds = rows.Select(r => ps.EffectiveCabinetId(r.Device))
             .Concat(ps.Project.Hardware.Select(h => h.CabinetId)).Distinct().ToList();
 
@@ -195,7 +212,7 @@ public class AnalysisService(ProjectService ps, AssignmentService assign)
                 {
                     case ConnStatus.Incompatible: list.Add(Problem.Error($"{what}: incompatible with {r.AssignedTo}: {r.Note}", dev.Id)); break;
                     case ConnStatus.Unassigned: list.Add(Problem.Warning($"{what}: unassigned", dev.Id)); break;
-                    case ConnStatus.Unsupplied: list.Add(Problem.Warning($"{what}: unsupplied", dev.Id)); break;
+                    case ConnStatus.Unsupplied: list.Add(Problem.Warning($"{what}: unsupplied" + (r.Note != "" ? $" ({r.Note})" : ""), dev.Id)); break;
                     case ConnStatus.Unverified: list.Add(Problem.Info($"{what}: unverified on {r.AssignedTo}: {r.Note}", dev.Id)); break;
                 }
                 if (r.CrossCabinet)

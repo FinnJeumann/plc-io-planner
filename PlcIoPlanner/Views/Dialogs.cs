@@ -56,6 +56,75 @@ public static class Dialogs
 
     private record PickItem<T>(T Item, string Text);
 
+    /// <summary>Several labelled text fields. Returns the values (trimmed) in order, or null if cancelled.</summary>
+    public static string[]? AskFields(Window owner, string title, string[] labels, string[] initial)
+    {
+        var grid = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(320) });
+        var boxes = new List<TextBox>();
+        for (var i = 0; i < labels.Length; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var label = new TextBlock { Text = labels[i], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 10, 3) };
+            var box = new TextBox { Text = i < initial.Length ? initial[i] : "", Margin = new Thickness(0, 3, 0, 3) };
+            Grid.SetRow(label, i); Grid.SetRow(box, i); Grid.SetColumn(box, 1);
+            grid.Children.Add(label); grid.Children.Add(box);
+            boxes.Add(box);
+        }
+        var (win, _) = MakeWindow(owner, title, new StackPanel { Children = { grid } });
+        win.Loaded += (_, _) => (boxes.FirstOrDefault(b => b.Text == "") ?? boxes[0]).Focus();
+        return win.ShowDialog() == true ? boxes.Select(b => b.Text.Trim()).ToArray() : null;
+    }
+
+    public record ChannelSpec(int Count, string Type, int FirstLabel, string Voltage, string SignalRange, bool Shared);
+
+    /// <summary>The library editor's "Add channels…": N numbered channels of one type.</summary>
+    public static ChannelSpec? AskChannels(Window owner, int nextLabel)
+    {
+        var count = new TextBox { Text = "8", Width = 60 };
+        var type = new ComboBox { ItemsSource = Models.InterfaceTypes.All, SelectedItem = Models.InterfaceTypes.DigitalInput, Width = 200 };
+        var first = new TextBox { Text = nextLabel.ToString(), Width = 60 };
+        var voltage = new ComboBox { IsEditable = true, Text = "24V", Width = 100, ItemsSource = Models.AttributeKeys.Suggestions(Models.AttributeKeys.Voltage) };
+        var range = new ComboBox { IsEditable = true, Text = "", Width = 100, ItemsSource = Models.AttributeKeys.Suggestions(Models.AttributeKeys.SignalRange) };
+        var shared = new CheckBox { Content = "Shared (can take many connections)" };
+
+        var grid = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        (string, FrameworkElement)[] rows =
+        [
+            ("How many", count), ("Type", type), ("First label", first), ("Voltage", voltage), ("Signal range (analog)", range), ("", shared),
+        ];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var label = new TextBlock { Text = rows[i].Item1, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 10, 3) };
+            var ctl = rows[i].Item2;
+            ctl.Margin = new Thickness(0, 3, 0, 3);
+            ctl.HorizontalAlignment = HorizontalAlignment.Left;
+            Grid.SetRow(label, i); Grid.SetRow(ctl, i); Grid.SetColumn(ctl, 1);
+            grid.Children.Add(label); grid.Children.Add(ctl);
+        }
+        var (win, _) = MakeWindow(owner, "Add channels", new StackPanel
+        {
+            Children =
+            {
+                new TextBlock { Text = "Adds numbered channels, e.g. 16 × DigitalInput 24V labelled 1-16.", Margin = new Thickness(0, 0, 0, 8) },
+                grid,
+            },
+        });
+        win.Loaded += (_, _) => { count.Focus(); count.SelectAll(); };
+        if (win.ShowDialog() == true)
+        {
+            if (int.TryParse(count.Text, out var n) && n is > 0 and <= 256 && int.TryParse(first.Text, out var f) && type.SelectedItem is string t)
+                return new ChannelSpec(n, t, f, voltage.Text.Trim(), range.Text.Trim(), shared.IsChecked == true);
+            Error(owner, "Add channels", "'How many' must be 1-256 and 'First label' a whole number.");
+            return null;
+        }
+        return null;
+    }
+
     /// <summary>
     /// A file path with Browse… and Clear buttons. Returns the path ("" if cleared), or null if cancelled.
     /// </summary>

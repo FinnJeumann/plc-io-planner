@@ -47,6 +47,8 @@
                 <MenuItem Header="Add _supply bus..." Click="AddSupplyBus_Click" />
             </MenuItem>
             <MenuItem Header="_Library">
+                <MenuItem Header="_Edit library..." Click="EditLibrary_Click" FontWeight="Bold" />
+                <Separator />
                 <MenuItem Header="Review remote _differences..." Click="ReviewSync_Click" />
                 <MenuItem Header="_Check remote library now" Click="CheckRemote_Click" />
                 <MenuItem Header="Remote library _settings..." Click="SyncSettings_Click" />
@@ -219,6 +221,7 @@
                             <TextBox Width="260" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" LostFocus="AnyEdit_LostFocus" />
                             <TextBlock Text="Part:" Style="{StaticResource Label}" Margin="16,0,6,0" />
                             <TextBlock x:Name="DevicePart" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <Button x:Name="DeviceDatasheetButton" Content="Datasheet" Click="DeviceDatasheet_Click" Margin="8,0,0,0" />
                             <TextBlock Text="Cabinet:" Style="{StaticResource Label}" Margin="16,0,6,0" />
                             <ComboBox x:Name="DeviceCabinet" Width="260" DisplayMemberPath="Text" SelectionChanged="NodeCabinet_SelectionChanged" />
                         </StackPanel>

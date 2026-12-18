@@ -108,7 +108,7 @@ Nobody is expected to edit the YAML by hand, but a bad file must never crash the
 The library is where reuse comes from: define the Panasonic GX-H8A-P once and place it many times.
 
 - Holds **field device definitions** (sensors, motors, actuators, interlocks, pendants…) and **PLC hardware definitions** (EL/EK/EP terminals, AX8000 drives, EL72xx drives, couplers, power terminals…).
-- Can be edited in the app: add/edit/delete a definition and its connections or channels.
+- Is edited in the app with the **library editor** (below). It only ever edits the *local* library; changes reach a shared library through sync.
 - **Export:** the whole library, written to a `.iolib.yaml` (Library → Export library). Exporting selected definitions only may come later.
 - **Import:** pick any `.iolib.yaml`; it is compared with the local library in the same review window as sync (below), and the user chooses per item what to copy in. The imported file is never changed. Identical items are skipped. *(A "keep both, renamed" choice for ID clashes is not built yet.)*
 - **Placing** a definition in a project copies it into the project file. Later library edits do **not** change existing projects.
@@ -144,6 +144,20 @@ A team can keep one shared library, e.g. on a network drive. Each copy of the ap
 - Writes go remote first, then local, then the sync base, each as a safe save with a `.bak`. If the remote write fails, nothing is changed.
 - Known limit: two people pressing Apply in the same instant (a window of milliseconds between the re-read and the write) is not guarded against. Acceptable for a handful of users.
 
+### Library editor
+
+Library → Edit library opens a separate window on the local library, with its own **Save** (safe save with `.bak`; closing with unsaved edits asks). After a save the app reloads the library and re-checks the remote, so the "differences" notice offers to push the edits.
+
+- **Left:** Devices / Hardware tabs; the list is grouped by category and filtered as you type. ✓ / ○ marks verified / not yet verified. **+ New** (asks manufacturer, part number, category), **Duplicate** (a full, unverified copy with a new id: the quick way to make a variant), **Delete** (projects keep their copy; sync offers the deletion as "Deleted in local").
+- **Right, header:** manufacturer, part number, description, category, order code, datasheet (with **Browse…** / **Open**), verified (checkbox, by, date; "by" is left blank for the user), notes. The id is shown read-only.
+- **Connectors grid:** name as marked, type (suggests types already used), notes.
+- **Connections / channels grid:** name (devices) or label (hardware), type, the four attribute columns (**voltage, signal range, motor type, feedback**: enabled only where they apply to the type; dropdowns suggest common values, anything can be typed), current draw (Supply only), **supplied by** (power only), shared (hardware only), **connector**, **pins**, **wire**, other attributes as `key=value; …`, notes. ▲ ▼ reorder, Remove.
+- **Hardware: Add channels…** generates N numbered channels of one type in one go (e.g. 16 × DigitalInput 24V labelled 1–16; ids di1…di16).
+- **Ids** are generated (from manufacturer + part number, or from the connection/connector name, or type prefix + label for channels) and never change: sync and projects match on them.
+- **Checks** (listed at the bottom; double-click jumps to the definition): **errors block saving** (no part number, connection/channel without a type, duplicate ids); **warnings** don't (a Supply without current draw, unknown type, the same pin used twice on one connector, a connector or "supplied by" that points nowhere, a voltage written in a way that compares differently, duplicate manufacturer + part number). The number of unverified definitions is shown too.
+- Voltages are tidied as they are entered ("24 VDC" → "24V") so equal values compare equal.
+- Editing the library never changes projects (their copies are updated later by "update from library").
+
 Catalog data is **entered and maintained by hand**. The app ships with only a handful of example definitions, clearly marked as needing verification against Beckhoff and manufacturer documentation. No specs are made up.
 
 ## 6. Domain model
@@ -152,10 +166,11 @@ Catalog data is **entered and maintained by hand**. The app ships with only a ha
 
 | Entity | Purpose |
 | --- | --- |
-| `DeviceDefinition` | Manufacturer, part number, description, category, list of `ConnectionDefinition`s |
-| `ConnectionDefinition` | One requirement of a device: local ID, name, **interface type**, **attributes**, optional `currentDraw_mA` for supply connections |
-| `HardwareDefinition` | A Beckhoff part (terminal, drive, coupler, supply terminal…): part number, description, list of `ChannelDefinition`s, optional supply capacity |
-| `ChannelDefinition` | One resource on the hardware: local ID, number/label, **interface type**, **attributes**, whether it is exclusive |
+| `DeviceDefinition` | Manufacturer, part number, description, **category**, **order code**, **datasheet**, **verified** (by, date), notes, list of `ConnectorDefinition`s, list of `ConnectionDefinition`s |
+| `ConnectionDefinition` | One requirement of a device: local ID, name, **interface type**, **attributes**, optional `currentDraw_mA` (Supply), optional **supplied by** (another connection of the device, power connections only), optional **connector + pins**, **wire**, notes |
+| `HardwareDefinition` | A Beckhoff part (terminal, drive, coupler, supply terminal…): the same header fields as a device, connectors, list of `ChannelDefinition`s |
+| `ChannelDefinition` | One resource on the hardware: local ID, number/label, **interface type**, **attributes**, whether it is exclusive, optional connector + pins (terminal points), wire, notes |
+| `ConnectorDefinition` | A physical connector on a device or part: local ID, name as marked (e.g. "X1 EtherCAT IN"), type (e.g. "M12 A-coded 5-pin"), notes |
 | `HardwareInstance` | A placed hardware part: ID, designation (e.g. "EL1809(1)"), definition ID, cabinet. **Its order among the cabinet's hardware is the E-bus order** |
 | `Node` | A tree node: either a **group** (assembly/area/function, with children) or a **device** (a placed device: definition ID, cabinet override (§7), notes, reviewed flag). A device node's ID *is* the device's identity. Nesting can be any depth |
 | `Cabinet` | An electrical cabinet (Main, UFF…) |
@@ -168,7 +183,17 @@ AX8000 drives, EL72xx servo/stepper terminals and similar parts are `HardwareDef
 
 ### Multi-wire interfaces
 
-A connection describes a **functional interface**, not a single wire. An SSI encoder (Dat±, Clk±) is **one** connection that takes **one** EL5002 channel. Optionally, the wire/pin names can be listed on the connection for information only. A dual-channel E-stop is modeled as **two** TwinSAFE input connections, which matches how it gets wired.
+A connection describes a **functional interface**, not a single wire. An SSI encoder (Dat±, Clk±) is **one** connection that takes **one** EL5002 channel. A dual-channel E-stop is modeled as **two** TwinSAFE input connections, which matches how it gets wired.
+
+### Connectors, pins and wires
+
+Connectors belong to the device (or hardware part); each connection/channel can say which connector it is on and which pins it uses. This covers both cases met in practice:
+
+- **One connector per interface:** e.g. a Beckhoff ASI motor with M12 "X1 EtherCAT IN" and "X2 EtherCAT OUT": one connection on each connector.
+- **One connector, several interfaces:** e.g. a Domin S4 Pro servo valve with power, command and feedback on one circular connector: several connections point at the same connector, each with its own pins.
+- **Flying leads:** no connector; the **wire** field holds the colour/marker (e.g. BK). Pins and wire can both be filled (pin 4 = BK).
+
+Pins and wires are information only (they don't affect compatibility). They are recorded now so a cable/connector list or wiring output can be generated later without re-entering data.
 
 ## 7. Cabinet
 
@@ -226,7 +251,7 @@ Every `Supply`/`Common` connection (+24V, 0V, +5V, 48V, …) is tracked and alwa
 | --- | --- | --- |
 | **Assigned to terminal point** | On a specific potential-distribution or supply terminal point | EL9184(1) +V point 3 |
 | **On supply bus** | Tied straight to a DC rail | "UFF 24V" |
-| **Supplied via interface** | Powered through another connection of the same device | Motor powered through its OCT drive cable; sensor powered from an IO-Link port |
+| **Supplied via interface** | Powered through another connection of the same device (set as **supplied by** on the connection in the library). Counts as supplied once that connection is assigned; until then it is "unsupplied (via …, not assigned)". It needs no terminal point, so it is left out of the I/O counts | Motor powered through its OCT drive cable; sensor powered from an IO-Link port |
 | **Unsupplied** | None of the above. Shown as a problem | |
 
 - A supply connection must match its target's voltage.
@@ -293,7 +318,7 @@ Based on `basic_wireframe.drawio`: two main panes, plus a details area.
 - **Problems tab:** unassigned, unsupplied, unverified, incompatible, cross-cabinet and load errors. Double-click jumps to the item.
 - **Hardware pane:** add hardware from the library to a cabinet/bus, reorder it (this is the E-bus order), see used/free per part, expand to channels.
 - **Details:** the connection list for the selected device, with each connection's status and a "pick channel" dropdown that **only lists compatible free channels**. Dragging a connection onto a channel is a later nicety.
-- **Library window:** browse and edit definitions. *(Not built yet; the library is edited as a file for now.)*
+- **Library editor:** see §5. The device and hardware pick lists show the category and "(not verified)"; the device details have a **Datasheet** button when one is set.
 - **Library sync / import review window** and **merge window:** see §5.
 - **Notice bars** under the menu for things the user should act on (remote library unavailable or different, read-only data folder, settings not saved), each with its own buttons and a close (×).
 
@@ -310,7 +335,7 @@ Plain WPF controls. No styling work beyond being readable.
 
 1. Solution, models with stable IDs, YAML save/load with the validation framework (§4), tests for round-tripping.
 2. Machine tree: add, rename, delete, move; cabinets with inheritance.
-3. Library: device and hardware definitions, editing, placing into a project.
+3. Library: device and hardware definitions, editing *(library editor done)*, placing into a project.
 4. Hardware pane: cabinets, buses, ordering, channel lists.
 5. Assignment with `CompatibilityService`, the I/O Count tab and the Problems tab.
 6. Power: supply buses, supply states, current totals.
@@ -330,7 +355,9 @@ Plain WPF controls. No styling work beyond being readable.
 - [ ] An NPN sensor (`DigitalInputNPN`) can't go on a standard (PNP) `DigitalInput` channel; a 24V supply can't go on a 5V bus.
 - [ ] Deleting an assigned device frees its channels; all other assignments are unchanged.
 - [ ] Renaming/moving a device keeps its links. Changing a group's default cabinet updates inherited devices and flags cross-cabinet links.
-- [ ] Every supply connection is assigned, on a bus, via-interface or listed as unsupplied; bus current totals are correct.
+- [ ] Every supply connection is assigned, on a bus, via-interface or listed as unsupplied; bus current totals are correct. *(via-interface done and tested)*
+- [x] Library editor: a 16-channel terminal can be created with the channel generator; connectors, pins, "supplied by" and the new header fields save and reload unchanged; editing one definition and saving leaves every other definition byte-for-byte the same; files without the new fields still load.
+- [x] Library editor: errors (no part number, no type, duplicate ids) block saving; removing a connector or connection leaves no dangling references.
 - [ ] Duplicating "Left Station" gives an independent "Right Station" with no assignments.
 - [ ] Copy-to after adding a sensor to Left adds it, unassigned, to Right, and Right's existing assignments stay; a preview is shown first.
 - [x] Exporting a library and importing it into another library merges cleanly and asks about conflicts.

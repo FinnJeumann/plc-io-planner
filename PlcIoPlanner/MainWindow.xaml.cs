@@ -126,7 +126,7 @@ public partial class MainWindow : Window
 
         var rows = _analysis.AllConnectionRows();
         StatusText.Text = $"{_ps.AllDevices().Count()} devices · {_project.Hardware.Count} hardware parts · " +
-                          $"{rows.Count(r => r.Assignment != null)}/{rows.Count} connections assigned · " +
+                          $"{rows.Count(r => r.Status is not (ConnStatus.Unassigned or ConnStatus.Unsupplied))}/{rows.Count} connections assigned · " +
                           $"Library: {_library.Devices.Count} devices, {_library.Hardware.Count} hardware";
     }
 
@@ -301,6 +301,18 @@ public partial class MainWindow : Window
 
     private void OpenLibraryFolder_Click(object sender, RoutedEventArgs e) =>
         Process.Start("explorer.exe", $"/select,\"{_libraryPath}\"");
+
+    /// <summary>
+    /// The library editor only edits the local library. After a save we reload it and re-check the remote,
+    /// so the "differences" notice offers to push the edits to the shared library.
+    /// </summary>
+    private void EditLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var w = LibraryEditorWindow.Open(this, _libraryPath);
+        if (w == null) return;
+        w.ShowDialog();
+        if (w.Saved) AfterLibraryWrite();
+    }
 
     private const string LibraryFilter = "I/O Planner library (*.iolib.yaml)|*.iolib.yaml|YAML files (*.yaml;*.yml)|*.yaml;*.yml|All files (*.*)|*.*";
 
@@ -549,7 +561,8 @@ public partial class MainWindow : Window
         }
         var parent = ParentForNewNode();
         var def = Dialogs.Pick(this, "Add device", $"Choose a device from the library to place under '{parent?.Name ?? "(top level)"}':",
-            _library.Devices.OrderBy(d => d.DisplayName), d => $"{d.DisplayName}   —   {d.Description}");
+            _library.Devices.OrderBy(d => d.Category ?? "~").ThenBy(d => d.DisplayName),
+            d => $"[{d.Category ?? "-"}]   {d.DisplayName}   —   {d.Description}{(d.Verified == null ? "   (not verified)" : "")}");
         if (def == null) return;
         var name = Dialogs.AskText(this, "Add device", "Name for this device (e.g. 'Y Homing Sensor'):", def.PartNumber);
         if (string.IsNullOrEmpty(name)) return;
@@ -805,7 +818,8 @@ public partial class MainWindow : Window
         }
         var cabId = CabinetForNewItem("Add hardware");
         var def = Dialogs.Pick(this, "Add hardware", $"Choose a part to add to '{_ps.CabinetName(cabId)}' (it goes at the end of the E-bus order):",
-            _library.Hardware.OrderBy(h => h.PartNumber), h => $"{h.PartNumber}   —   {h.Description}   ({h.Channels.Count} ch)");
+            _library.Hardware.OrderBy(h => h.PartNumber),
+            h => $"{h.PartNumber}   —   {h.Description}   ({h.Channels.Count} ch){(h.Verified == null ? "   (not verified)" : "")}");
         if (def == null) return;
         var hw = _ps.AddHardware(def, cabId);
         _selected = hw;
@@ -923,11 +937,17 @@ public partial class MainWindow : Window
         DevicePanel.DataContext = device;
         var def = _ps.DeviceDef(device.DefinitionId);
         DevicePart.Text = def == null ? $"(missing definition '{device.DefinitionId}')" : $"{def.DisplayName} — {def.Description}";
+        DeviceDatasheetButton.Visibility = string.IsNullOrWhiteSpace(def?.Datasheet) ? Visibility.Collapsed : Visibility.Visible;
         FillNodeCabinetCombo(DeviceCabinet, device);
         var keep = ConnectionsGrid.SelectedIndex;
         ConnectionsGrid.ItemsSource = _analysis.ConnectionRows(device);
         if (keep >= 0 && keep < ConnectionsGrid.Items.Count) ConnectionsGrid.SelectedIndex = keep;
         DevicePanel.Visibility = Visibility.Visible;
+    }
+
+    private void DeviceDatasheet_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selected is Node n) LibraryEditorWindow.OpenDatasheet(this, _ps.DeviceDef(n.DefinitionId)?.Datasheet);
     }
 
     private void ShowHardware(HardwareInstance hw)

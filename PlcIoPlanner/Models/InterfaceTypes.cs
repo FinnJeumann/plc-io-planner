@@ -52,4 +52,40 @@ public static class AttributeKeys
     public const string SignalRange = "signalRange";
     public const string MotorType = "motorType";
     public const string Feedback = "feedback";
+
+    /// <summary>The four attributes the editor shows as their own columns.</summary>
+    public static readonly string[] Known = [Voltage, SignalRange, MotorType, Feedback];
+
+    /// <summary>Which known attributes make sense for an interface type (the editor enables only these columns).</summary>
+    public static bool AppliesTo(string key, string type) => key switch
+    {
+        Voltage => type is InterfaceTypes.DigitalInput or InterfaceTypes.DigitalInputNPN or InterfaceTypes.DigitalOutput
+                       or InterfaceTypes.DigitalOutputNPN or InterfaceTypes.SafeInput or InterfaceTypes.SafeOutput
+                       or InterfaceTypes.Supply or InterfaceTypes.Common or InterfaceTypes.IOLink or InterfaceTypes.MotorPower,
+        SignalRange => type is InterfaceTypes.AnalogInput or InterfaceTypes.AnalogOutput,
+        MotorType => type is InterfaceTypes.MotorPower,
+        Feedback => type is InterfaceTypes.MotorPower or InterfaceTypes.OCT or InterfaceTypes.SSI
+                        or InterfaceTypes.Resolver or InterfaceTypes.IncrementalEncoder,
+        _ => true,
+    };
+
+    /// <summary>Common values offered in the editor's dropdowns. Anything else can still be typed.</summary>
+    public static string[] Suggestions(string key) => key switch
+    {
+        Voltage => ["24V", "5V", "12V", "48V", "230V", "400V"],
+        SignalRange => ["0-10V", "±10V", "4-20mA", "0-20mA", "0.5-4.5V", "0-5V"],
+        MotorType => ["Servo", "Stepper", "Induction", "Spindle", "DC"],
+        Feedback => ["OCT", "SSI", "Resolver", "Incremental", "EnDat", "BiSS", "Hiperface"],
+        _ => [],
+    };
+
+    /// <summary>Tidies a voltage so equal values compare equal: "24 VDC" and "24vdc" become "24V".</summary>
+    public static string TidyVoltage(string v)
+    {
+        var s = v.Trim().Replace(" ", "");
+        if (s.EndsWith("vdc", StringComparison.OrdinalIgnoreCase)) s = s[..^3] + "V";
+        else if (s.EndsWith("v", StringComparison.OrdinalIgnoreCase)) s = s[..^1] + "V";
+        else if (double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)) s += "V";
+        return s;
+    }
 }

@@ -1,5 +1,5 @@
 # PLC I/O Planner - sample library.
-# Copied to %APPDATA%\PlcIoPlanner\library.iolib.yaml on first run; edit that copy.
+# Copied to Data\library.iolib.yaml next to the exe on first run; the app works from that copy.
 #
 # !! STARTER DATA ONLY !! Channel counts/types were entered by hand from general knowledge.
 # Verify every entry against Beckhoff / manufacturer documentation before relying on it.
@@ -17,6 +17,7 @@ devices:
     manufacturer: Panasonic
     partNumber: GX-H8A-P
     description: Inductive proximity sensor, PNP output
+    category: Sensor
     notes: Verify against datasheet.
     connections:
       - { id: out,    name: Output, type: DigitalInput, attributes: { voltage: 24V } }
@@ -27,6 +28,7 @@ devices:
     manufacturer: Generic
     partNumber: PROX-NPN-24V
     description: Generic NPN proximity sensor (example)
+    category: Sensor
     connections:
       - { id: out,    name: Output, type: DigitalInputNPN, attributes: { voltage: 24V } }
       - { id: supply, name: +V,     type: Supply,          attributes: { voltage: 24V } }
@@ -36,6 +38,7 @@ devices:
     manufacturer: Generic
     partNumber: SOL-24V
     description: Generic 24V solenoid valve coil (example)
+    category: Valve
     connections:
       - { id: coil,   name: Coil +, type: DigitalOutput, attributes: { voltage: 24V } }
       - { id: common, name: 0V,     type: Common,        attributes: { voltage: 24V } }
@@ -44,6 +47,7 @@ devices:
     manufacturer: Generic
     partNumber: STACKLIGHT-RGB-BZ
     description: Stack light, red/green/blue + buzzer, 24V (example)
+    category: Indicator
     connections:
       - { id: red,    name: Red,    type: DigitalOutput, attributes: { voltage: 24V } }
       - { id: green,  name: Green,  type: DigitalOutput, attributes: { voltage: 24V } }
@@ -55,6 +59,7 @@ devices:
     manufacturer: Generic
     partNumber: ESTOP-2NC
     description: E-stop, two NC contacts (example)
+    category: Safety device
     connections:
       - { id: ch1, name: Contact 1, type: SafeInput }
       - { id: ch2, name: Contact 2, type: SafeInput }
@@ -63,6 +68,7 @@ devices:
     manufacturer: Generic
     partNumber: SSI-ENC-5V
     description: Generic SSI absolute encoder, 5V supply (example)
+    category: Encoder
     connections:
       - { id: ssi,    name: SSI (Dat+/Dat-/Clk+/Clk-), type: SSI }
       - { id: supply, name: +5V, type: Supply, attributes: { voltage: 5V } }
@@ -72,6 +78,7 @@ devices:
     manufacturer: Generic
     partNumber: XDCR-0.5-4.5V
     description: Generic transducer, 0.5-4.5V output, 5V supply (example)
+    category: Transducer
     connections:
       - { id: signal, name: Signal, type: AnalogInput, attributes: { signalRange: 0.5-4.5V } }
       - { id: supply, name: +5V,    type: Supply,      attributes: { voltage: 5V } }
@@ -81,13 +88,19 @@ devices:
     manufacturer: Generic
     partNumber: IOL-SENSOR
     description: Generic IO-Link sensor, powered from the IO-Link port (example)
+    category: Sensor
+    connectors:
+      - { id: x1, name: X1, type: M12 A-coded 4-pin }
     connections:
-      - { id: iol, name: IO-Link, type: IOLink }
+      - { id: iol,    name: IO-Link (C/Q), type: IOLink, connector: x1, pins: "4" }
+      - { id: supply, name: L+ (+24V),     type: Supply, attributes: { voltage: 24V }, suppliedBy: iol, connector: x1, pins: "1" }
+      - { id: common, name: L- (0V),       type: Common, attributes: { voltage: 24V }, suppliedBy: iol, connector: x1, pins: "3" }
 
   - id: beckhoff-am8033-oct
     manufacturer: Beckhoff
     partNumber: AM8033 (OCT)
     description: Servo motor with OCT one-cable feedback
+    category: Motor
     notes: Verify motor variant / feedback option.
     connections:
       - { id: motor, name: Motor (power + OCT), type: MotorPower, attributes: { motorType: Servo, feedback: OCT } }
@@ -96,6 +109,7 @@ devices:
     manufacturer: Generic
     partNumber: STEPPER-2PH
     description: Generic 2-phase stepper motor (example)
+    category: Motor
     connections:
       - { id: motor, name: Motor, type: MotorPower, attributes: { motorType: Stepper } }
 
@@ -103,6 +117,7 @@ hardware:
   - id: beckhoff-el1008
     partNumber: EL1008
     description: 8-ch digital input 24V
+    category: Digital input
     channels:
       - { id: di1, label: "1", type: DigitalInput, attributes: { voltage: 24V } }
       - { id: di2, label: "2", type: DigitalInput, attributes: { voltage: 24V } }
@@ -116,6 +131,7 @@ hardware:
   - id: beckhoff-el1809
     partNumber: EL1809
     description: 16-ch digital input 24V
+    category: Digital input
     channels:
       - { id: di1,  label: "1",  type: DigitalInput, attributes: { voltage: 24V } }
       - { id: di2,  label: "2",  type: DigitalInput, attributes: { voltage: 24V } }
@@ -137,6 +153,7 @@ hardware:
   - id: beckhoff-el1889
     partNumber: EL1889
     description: 16-ch digital input 24V, ground switching (for NPN devices)
+    category: Digital input
     notes: Verify against datasheet.
     channels:
       - { id: di1,  label: "1",  type: DigitalInputNPN, attributes: { voltage: 24V } }
@@ -159,6 +176,7 @@ hardware:
   - id: beckhoff-el2008
     partNumber: EL2008
     description: 8-ch digital output 24V
+    category: Digital output
     channels:
       - { id: do1, label: "1", type: DigitalOutput, attributes: { voltage: 24V } }
       - { id: do2, label: "2", type: DigitalOutput, attributes: { voltage: 24V } }
@@ -172,6 +190,7 @@ hardware:
   - id: beckhoff-el3068
     partNumber: EL3068
     description: 8-ch analog input 0-10V
+    category: Analog input
     channels:
       - { id: ai1, label: "1", type: AnalogInput, attributes: { signalRange: 0-10V } }
       - { id: ai2, label: "2", type: AnalogInput, attributes: { signalRange: 0-10V } }
@@ -185,6 +204,7 @@ hardware:
   - id: beckhoff-el5002
     partNumber: EL5002
     description: 2-ch SSI encoder interface
+    category: Encoder interface
     channels:
       - { id: ssi1, label: "1", type: SSI }
       - { id: ssi2, label: "2", type: SSI }
@@ -192,6 +212,7 @@ hardware:
   - id: beckhoff-el6224
     partNumber: EL6224
     description: 4-port IO-Link master
+    category: Communication
     channels:
       - { id: p1, label: "1", type: IOLink }
       - { id: p2, label: "2", type: IOLink }
@@ -201,6 +222,7 @@ hardware:
   - id: beckhoff-el1904
     partNumber: EL1904
     description: 4-ch TwinSAFE digital input
+    category: Safety
     channels:
       - { id: si1, label: "1", type: SafeInput }
       - { id: si2, label: "2", type: SafeInput }
@@ -210,6 +232,7 @@ hardware:
   - id: beckhoff-el2904
     partNumber: EL2904
     description: 4-ch TwinSAFE digital output
+    category: Safety
     channels:
       - { id: so1, label: "1", type: SafeOutput }
       - { id: so2, label: "2", type: SafeOutput }
@@ -219,6 +242,7 @@ hardware:
   - id: beckhoff-el7062
     partNumber: EL7062
     description: 2-ch stepper motor terminal
+    category: Motion
     channels:
       - { id: m1, label: "1", type: MotorPower, attributes: { motorType: Stepper } }
       - { id: m2, label: "2", type: MotorPower, attributes: { motorType: Stepper } }
@@ -226,12 +250,14 @@ hardware:
   - id: beckhoff-el7221-9014
     partNumber: EL7221-9014
     description: 1-ch compact servo terminal, OCT
+    category: Motion
     channels:
       - { id: m1, label: "1", type: MotorPower, attributes: { motorType: Servo, feedback: OCT } }
 
   - id: beckhoff-el9184
     partNumber: EL9184
     description: Potential distribution, 8x 24V + 8x 0V
+    category: Power
     channels:
       - { id: p1,  label: "+1", type: Supply, attributes: { voltage: 24V } }
       - { id: p2,  label: "+2", type: Supply, attributes: { voltage: 24V } }

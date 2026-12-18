@@ -1,0 +1,326 @@
+<Window x:Class="PlcIoPlanner.Views.LibraryEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Library editor" Height="920" Width="1500" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
+
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+        </Style>
+        <Style x:Key="FormLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,2,8,2" />
+            <Setter Property="Foreground" Value="DimGray" />
+        </Style>
+        <Style x:Key="Field" TargetType="TextBox">
+            <Setter Property="Margin" Value="0,2,12,2" />
+        </Style>
+        <!-- Text boxes and dropdowns inside grid cells: flat, so the grid reads like a table. -->
+        <Style x:Key="Cell" TargetType="TextBox">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="2,1" />
+            <Setter Property="Background" Value="Transparent" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="#F0F0F0" /></Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="CellCombo" TargetType="ComboBox">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="IsEditable" Value="True" />
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="CanUserDeleteRows" Value="False" />
+            <Setter Property="CanUserSortColumns" Value="False" />
+            <Setter Property="CanUserReorderColumns" Value="False" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="GridLinesVisibility" Value="All" />
+            <Setter Property="HorizontalGridLinesBrush" Value="#DDD" />
+            <Setter Property="VerticalGridLinesBrush" Value="#DDD" />
+            <Setter Property="SelectionMode" Value="Single" />
+        </Style>
+        <Style x:Key="IssueRow" TargetType="DataGridRow">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SeverityText}" Value="Error"><Setter Property="Background" Value="#FFD9D9" /></DataTrigger>
+                <DataTrigger Binding="{Binding SeverityText}" Value="Warning"><Setter Property="Background" Value="#FFF4D0" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel>
+        <!-- Top bar -->
+        <DockPanel DockPanel.Dock="Top" Margin="6">
+            <Button x:Name="SaveButton" Content="Save" FontWeight="Bold" Click="Save_Click" ToolTip="Save the local library (Ctrl+S)" />
+            <Button Content="Close" Click="Close_Click" />
+            <TextBlock x:Name="FileText" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="DimGray" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+
+        <!-- Problems -->
+        <GroupBox x:Name="IssuesBox" DockPanel.Dock="Bottom" Header="Checks" Height="170" Margin="6,0,6,6">
+            <DataGrid x:Name="IssuesGrid" IsReadOnly="True" GridLinesVisibility="Horizontal" RowStyle="{StaticResource IssueRow}"
+                      MouseDoubleClick="IssuesGrid_MouseDoubleClick">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="" Binding="{Binding SeverityText}" Width="70" />
+                    <DataGridTextColumn Header="Definition" Binding="{Binding Where}" Width="300" />
+                    <DataGridTextColumn Header="Message (double-click to go to the definition)" Binding="{Binding Message}" Width="*" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </GroupBox>
+
+        <Grid Margin="6,0,6,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="360" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: list of definitions -->
+            <DockPanel Grid.Column="0">
+                <TabControl x:Name="KindTabs" DockPanel.Dock="Top" SelectionChanged="KindTabs_SelectionChanged" Height="26" BorderThickness="0,1,0,0">
+                    <TabItem Header="Devices" />
+                    <TabItem Header="Hardware" />
+                </TabControl>
+                <DockPanel DockPanel.Dock="Top" Margin="0,4">
+                    <TextBlock Text="Filter:" Style="{StaticResource FormLabel}" />
+                    <TextBox x:Name="FilterBox" TextChanged="FilterBox_TextChanged" />
+                </DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
+                    <Button Content="+ New" Click="New_Click" />
+                    <Button Content="Duplicate" Click="Duplicate_Click" />
+                    <Button Content="Delete" Click="Delete_Click" />
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Bottom" Foreground="DimGray" Margin="0,4,0,0" Text="✓ verified   ○ not verified yet" />
+                <ListBox x:Name="DefList" SelectionChanged="DefList_SelectionChanged">
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" FontWeight="Bold" Margin="0,6,0,2" />
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="8,0,0,0" ToolTip="{Binding MarkerTip}">
+                                <TextBlock Text="{Binding Marker}" Width="16" Foreground="SeaGreen" />
+                                <TextBlock Text="{Binding Text}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+
+            <!-- Right: the selected definition -->
+            <TextBlock x:Name="NothingSelected" Grid.Column="2" Margin="12" Foreground="DimGray"
+                       Text="Select a definition on the left, or create one with + New." />
+            <Grid x:Name="DetailsPanel" Grid.Column="2" Margin="8,0,0,0" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Header fields; DataContext is the definition itself -->
+                <Grid x:Name="HeaderForm" Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Manufacturer" Style="{StaticResource FormLabel}" />
+                    <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding Manufacturer}" />
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Part number" Style="{StaticResource FormLabel}" />
+                    <TextBox Grid.Row="0" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding PartNumber}" FontWeight="Bold" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Description" Style="{StaticResource FormLabel}" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding Description}" />
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="Category" Style="{StaticResource FormLabel}" />
+                    <ComboBox Grid.Row="1" Grid.Column="3" Margin="0,2,12,2" IsEditable="True" Text="{Binding Category, UpdateSourceTrigger=LostFocus}"
+                              ItemsSource="{Binding Categories, RelativeSource={RelativeSource AncestorType=Window}}" x:Name="CategoryBox" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Order code" Style="{StaticResource FormLabel}" />
+                    <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding OrderCode}" />
+                    <TextBlock Grid.Row="2" Grid.Column="2" Text="Id" Style="{StaticResource FormLabel}" />
+                    <TextBox Grid.Row="2" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding Id, Mode=OneWay}" IsReadOnly="True"
+                             Foreground="DimGray" ToolTip="Ids never change: sync and projects match on them." />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Datasheet" Style="{StaticResource FormLabel}" />
+                    <DockPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,2,12,2">
+                        <Button DockPanel.Dock="Right" Content="Open" Click="OpenDatasheet_Click" Margin="4,0,0,0" />
+                        <Button DockPanel.Dock="Right" Content="Browse…" Click="BrowseDatasheet_Click" Margin="4,0,0,0" />
+                        <TextBox x:Name="DatasheetBox" Text="{Binding Datasheet}" ToolTip="A web address or a file path" />
+                    </DockPanel>
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Verified" Style="{StaticResource FormLabel}" />
+                    <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,2">
+                        <CheckBox x:Name="VerifiedBox" Content="Checked against the datasheet" VerticalAlignment="Center"
+                                  Click="VerifiedBox_Click" />
+                        <TextBlock Text="by" Style="{StaticResource FormLabel}" Margin="16,0,6,0" />
+                        <TextBox x:Name="VerifiedByBox" Width="160" Text="{Binding Verified.By}" IsEnabled="{Binding IsChecked, ElementName=VerifiedBox}" />
+                        <TextBlock Text="on" Style="{StaticResource FormLabel}" Margin="10,0,6,0" />
+                        <TextBox x:Name="VerifiedDateBox" Width="100" Text="{Binding Verified.Date}" IsEnabled="{Binding IsChecked, ElementName=VerifiedBox}"
+                                 ToolTip="yyyy-mm-dd" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Notes" Style="{StaticResource FormLabel}" VerticalAlignment="Top" Margin="0,4,8,2" />
+                    <TextBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,2,12,2" Text="{Binding Notes}"
+                             AcceptsReturn="True" TextWrapping="Wrap" Height="44" VerticalScrollBarVisibility="Auto" />
+                </Grid>
+
+                <!-- Connectors -->
+                <GroupBox Grid.Row="1" Header="Connectors (optional: for devices/parts with plugs; flying leads need none)" Margin="0,6,0,0">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,4">
+                            <Button Content="+ Connector" Click="AddConnector_Click" />
+                            <Button Content="Remove" Click="RemoveConnector_Click" />
+                        </StackPanel>
+                        <DataGrid x:Name="ConnectorsGrid" MaxHeight="130" MinHeight="48">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Id" Binding="{Binding Id}" IsReadOnly="True" Width="80" Foreground="DimGray" />
+                                <DataGridTemplateColumn Header="Name (as marked)" Width="*">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <TextBox Style="{StaticResource Cell}" Text="{Binding Name}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Type" Width="*">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <ComboBox Style="{StaticResource CellCombo}" Text="{Binding Type, UpdateSourceTrigger=LostFocus}"
+                                                  ItemsSource="{Binding ConnectorTypes, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Notes" Width="1.5*">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <TextBox Style="{StaticResource Cell}" Text="{Binding Notes}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </GroupBox>
+
+                <!-- Connections (devices) or channels (hardware) -->
+                <GroupBox x:Name="PortsBox" Grid.Row="2" Header="Connections" Margin="0,6,0,0">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,4">
+                            <Button x:Name="AddPortButton" Content="+ Connection" Click="AddPort_Click" />
+                            <Button x:Name="AddChannelsButton" Content="Add channels…" Click="AddChannels_Click"
+                                    ToolTip="Add several numbered channels of one type at once" />
+                            <Button Content="▲" Click="MoveUp_Click" />
+                            <Button Content="▼" Click="MoveDown_Click" />
+                            <Button Content="Remove" Click="RemovePort_Click" />
+                            <TextBlock Foreground="DimGray" VerticalAlignment="Center" Margin="12,0,0,0"
+                                       Text="Grey cells don't apply to the type. Dropdowns suggest values; anything can be typed." />
+                        </StackPanel>
+                        <DataGrid x:Name="PortsGrid">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Id" Binding="{Binding Id}" IsReadOnly="True" Width="70" Foreground="DimGray" />
+                                <DataGridTemplateColumn x:Name="NameColumn" Header="Name" Width="1.4*">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <TextBox Style="{StaticResource Cell}" Text="{Binding Name}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn x:Name="LabelColumn" Header="Label" Width="60">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <TextBox Style="{StaticResource Cell}" Text="{Binding Label}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Type" Width="1.3*">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <ComboBox Style="{StaticResource CellCombo}" Text="{Binding Type, UpdateSourceTrigger=LostFocus}"
+                                                  ItemsSource="{Binding Types, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Voltage" Width="70">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <ComboBox Style="{StaticResource CellCombo}" Text="{Binding Voltage, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding VoltageEnabled}"
+                                                  ItemsSource="{Binding VoltageSuggestions, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Signal range" Width="85">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <ComboBox Style="{StaticResource CellCombo}" Text="{Binding SignalRange, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding SignalRangeEnabled}"
+                                                  ItemsSource="{Binding SignalRangeSuggestions, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Motor type" Width="80">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <ComboBox Style="{StaticResource CellCombo}" Text="{Binding MotorType, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding MotorTypeEnabled}"
+                                                  ItemsSource="{Binding MotorTypeSuggestions, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Feedback" Width="80">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <ComboBox Style="{StaticResource CellCombo}" Text="{Binding Feedback, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding FeedbackEnabled}"
+                                                  ItemsSource="{Binding FeedbackSuggestions, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn x:Name="CurrentColumn" Header="mA" Width="50">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <TextBox Style="{StaticResource Cell}" Text="{Binding CurrentDraw}" IsEnabled="{Binding CurrentDrawEnabled}"
+                                                 ToolTip="Current draw of this supply connection, mA" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn x:Name="SuppliedByColumn" Header="Supplied by" Width="100">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <ComboBox BorderThickness="0" IsEnabled="{Binding SuppliedByEnabled}"
+                                                  ItemsSource="{Binding SuppliedByChoices, RelativeSource={RelativeSource AncestorType=Window}}" DisplayMemberPath="Text" SelectedValuePath="Id"
+                                                  SelectedValue="{Binding SuppliedBy, UpdateSourceTrigger=PropertyChanged}"
+                                                  ToolTip="Power that comes through another connection (e.g. the IO-Link port)" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn x:Name="SharedColumn" Header="Shared" Width="50">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <CheckBox IsChecked="{Binding Shared, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center"
+                                                  ToolTip="Can take many connections (bus port, CANopen master...)" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Connector" Width="90">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <ComboBox BorderThickness="0" ItemsSource="{Binding ConnectorChoices, RelativeSource={RelativeSource AncestorType=Window}}" DisplayMemberPath="Text" SelectedValuePath="Id"
+                                                  SelectedValue="{Binding Connector, UpdateSourceTrigger=PropertyChanged}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Pins" Width="55">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <TextBox Style="{StaticResource Cell}" Text="{Binding Pins}" ToolTip="Pin / terminal point, e.g. 4 or D,E" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Wire" Width="55">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <TextBox Style="{StaticResource Cell}" Text="{Binding Wire}" ToolTip="Wire colour / marker, e.g. BK" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Other attributes" Width="1.1*">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <TextBox Style="{StaticResource Cell}" Text="{Binding OtherAttributes}" ToolTip="key=value; key=value" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Notes" Width="1.3*">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                        <TextBox Style="{StaticResource Cell}" Text="{Binding Notes}" />
+                                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </GroupBox>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</Window>

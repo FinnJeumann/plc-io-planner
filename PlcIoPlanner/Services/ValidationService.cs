@@ -30,11 +30,13 @@ public static class ValidationService
         foreach (var dev in d.Devices)
         {
             dev.Connections ??= [];
+            dev.Connectors ??= [];
             foreach (var c in dev.Connections) c.Attributes ??= [];
         }
         foreach (var hw in d.Hardware)
         {
             hw.Channels ??= [];
+            hw.Connectors ??= [];
             foreach (var c in hw.Channels) c.Attributes ??= [];
         }
     }
@@ -138,6 +140,15 @@ public static class ValidationService
                 errors.Add(Problem.Error($"Device definition '{dev.Id}' has duplicate connection id '{g.Key}'."));
             foreach (var c in dev.Connections.Where(c => !InterfaceTypes.All.Contains(c.Type)))
                 errors.Add(Problem.Warning($"Device definition '{dev.Id}', connection '{c.Id}': unknown type '{c.Type}'."));
+            CheckConnectors($"Device definition '{dev.Id}'", dev.Connectors, dev.Connections, errors);
+            var connIds = dev.Connections.Select(c => c.Id).ToHashSet();
+            foreach (var c in dev.Connections.Where(c => !string.IsNullOrEmpty(c.SuppliedBy)))
+            {
+                if (!InterfaceTypes.IsPower(c.Type))
+                    errors.Add(Problem.Warning($"Device definition '{dev.Id}', connection '{c.Id}': 'supplied by' only applies to Supply/Common connections."));
+                else if (!connIds.Contains(c.SuppliedBy!) || c.SuppliedBy == c.Id)
+                    errors.Add(Problem.Warning($"Device definition '{dev.Id}', connection '{c.Id}': supplied by unknown connection '{c.SuppliedBy}'."));
+            }
         }
         foreach (var hw in d.Hardware)
         {
@@ -146,7 +157,18 @@ public static class ValidationService
                 errors.Add(Problem.Error($"Hardware definition '{hw.Id}' has duplicate channel id '{g.Key}'."));
             foreach (var c in hw.Channels.Where(c => !InterfaceTypes.All.Contains(c.Type)))
                 errors.Add(Problem.Warning($"Hardware definition '{hw.Id}', channel '{c.Id}': unknown type '{c.Type}'."));
+            CheckConnectors($"Hardware definition '{hw.Id}'", hw.Connectors, hw.Channels, errors);
         }
         return errors;
+    }
+
+    /// <summary>Connector ids unique; connections/channels only point at connectors that exist.</summary>
+    private static void CheckConnectors(string what, List<ConnectorDefinition> connectors, IEnumerable<IPortDefinition> ports, List<Problem> errors)
+    {
+        foreach (var g in connectors.GroupBy(c => c.Id).Where(g => g.Count() > 1))
+            errors.Add(Problem.Error($"{what} has duplicate connector id '{g.Key}'."));
+        var ids = connectors.Select(c => c.Id).ToHashSet();
+        foreach (var p in ports.Where(p => !string.IsNullOrEmpty(p.Connector) && !ids.Contains(p.Connector!)))
+            errors.Add(Problem.Warning($"{what}, '{p.Id}': refers to unknown connector '{p.Connector}'."));
     }
 }
