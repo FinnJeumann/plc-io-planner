@@ -67,6 +67,26 @@ PlcIoPlanner.sln
 
 Both are plain YAML and can be read in any text editor.
 
+### The app folder is portable
+
+Everything the app keeps for itself lives in a `Data` folder **next to the exe**, never in `%APPDATA%` or the registry. The whole application folder can be copied (e.g. on a flash drive) to a colleague and run from there, with the library and settings it contains.
+
+```text
+PlcIoPlanner\
+  PlcIoPlanner.exe
+  Library\sample.iolib.yaml      shipped with the build; seeds the local library on first run
+  Data\
+    library.iolib.yaml           the local library the app uses
+    settings.yaml                remote library path, last project folder
+    sync-base.iolib.yaml         the remote library as of the last sync (§5)
+    Projects\                    default folder for the project Open/Save dialogs
+```
+
+- If `Data\library.iolib.yaml` is missing it is created from the sample library.
+- Project dialogs open in the last folder used; the first time, in `Data\Projects`. Paths inside the app folder are stored relative to it, so they still work after the folder is copied.
+- A missing or broken `settings.yaml` means default settings plus a warning, never a failure.
+- If the `Data` folder can't be written to, the app says so at start-up and keeps running.
+
 ### Rules
 
 - Every entity has a **stable ID**. Links always go through IDs, never through names, positions or paths. Renaming or moving something must never break a link.
@@ -89,11 +109,40 @@ The library is where reuse comes from: define the Panasonic GX-H8A-P once and pl
 
 - Holds **field device definitions** (sensors, motors, actuators, interlocks, pendants…) and **PLC hardware definitions** (EL/EK/EP terminals, AX8000 drives, EL72xx drives, couplers, power terminals…).
 - Can be edited in the app: add/edit/delete a definition and its connections or channels.
-- **Export:** the whole library or the selected definitions, written to a `.iolib.yaml`.
-- **Import:** a `.iolib.yaml` is merged in. If an ID already exists with different contents, the user picks *keep mine / take theirs / keep both (renamed)*. An item that is exactly the same is skipped.
+- **Export:** the whole library, written to a `.iolib.yaml` (Library → Export library). Exporting selected definitions only may come later.
+- **Import:** pick any `.iolib.yaml`; it is compared with the local library in the same review window as sync (below), and the user chooses per item what to copy in. The imported file is never changed. Identical items are skipped. *(A "keep both, renamed" choice for ID clashes is not built yet.)*
 - **Placing** a definition in a project copies it into the project file. Later library edits do **not** change existing projects.
 - **Update from library:** an explicit action per definition. It shows the differences and then reconciles the affected assignments (§9).
 - **Save to library:** a definition created or edited inside a project can be pushed back to the library.
+
+### Shared ("remote") library and sync
+
+A team can keep one shared library, e.g. on a network drive. Each copy of the app works from its **local** library and syncs with the shared one on request. Sync is **two-way** (pull and push) but **never automatic**: the app fetches, shows every difference, and the user decides.
+
+- **Setting:** Library → Remote library settings: a file path. **Empty = offline**: only the local library is used and the status bar says so. If the chosen file doesn't exist but its folder does, the app offers to create it as a copy of the local library (how the shared library is set up the first time).
+- **At start-up** (in the background, as a network path can be slow) the app compares the two:
+  - path empty: offline, nothing checked;
+  - path unreachable, file missing or file broken: a warning bar under the menu with the reason and **Fix path…** / **Retry** buttons; the app keeps working from the local library;
+  - differences found: an information bar "*n* differences" with a **Review…** button;
+  - no differences: the status bar says "in sync".
+  It can be re-run any time (Library → Check remote library now).
+- **Items are matched by kind + ID.** Projects are never touched by sync; they keep their own copies of definitions (see "Update from library").
+- **Telling who changed what:** the app keeps `Data\sync-base.iolib.yaml`, the remote library as of the last time the two agreed. Comparing local and remote against it gives:
+
+  | Situation | Shown as | Suggested action |
+  | --- | --- | --- |
+  | Added / changed on the remote only | blue | copy to local |
+  | Added / changed locally only | green | copy to remote |
+  | Deleted on one side only | blue / green | **Ignore**: deleting needs an explicit choice |
+  | Changed on both sides | red, "conflict" | **Ignore** until the user picks a side or merges |
+  | No base yet (first sync) | "only in local / only on remote / different" | only "add to local" is suggested; nothing is pushed by default |
+
+- **Review window** (modelled on the TwinCAT XAE scan-compare dialog): one row per differing item with the local and remote versions side by side, colour-coded, and an **action per row**: *copy remote → local*, *copy local → remote*, *merge*, or *ignore*. Rows can be multi-selected and set together. Below the list, the selected item is broken down field by field (each connection/channel is one field) with differences highlighted. "Show identical items" shows the full lists.
+- **Ignore** leaves the item as it is; it comes back the same way next time.
+- **Merge:** for an item that exists on both sides. Field by field: a field changed on one side only is taken from that side automatically; a field changed on both sides (or with no earlier version to compare) must be chosen by the user. The merged result is written to **both** libraries.
+- **Apply** asks for confirmation (and says how many items are deleted). Before writing, it **reads the remote again**: if anyone changed it since the comparison, nothing is written, the comparison is refreshed, decisions are kept for items that didn't change, and items that did change are marked "changed while reviewing" and reset to Ignore. A colleague's edit to the same item that this user is pushing then shows up as a conflict to merge.
+- Writes go remote first, then local, then the sync base, each as a safe save with a `.bak`. If the remote write fails, nothing is changed.
+- Known limit: two people pressing Apply in the same instant (a window of milliseconds between the re-read and the write) is not guarded against. Acceptable for a handful of users.
 
 Catalog data is **entered and maintained by hand**. The app ships with only a handful of example definitions, clearly marked as needing verification against Beckhoff and manufacturer documentation. No specs are made up.
 
@@ -244,7 +293,9 @@ Based on `basic_wireframe.drawio`: two main panes, plus a details area.
 - **Problems tab:** unassigned, unsupplied, unverified, incompatible, cross-cabinet and load errors. Double-click jumps to the item.
 - **Hardware pane:** add hardware from the library to a cabinet/bus, reorder it (this is the E-bus order), see used/free per part, expand to channels.
 - **Details:** the connection list for the selected device, with each connection's status and a "pick channel" dropdown that **only lists compatible free channels**. Dragging a connection onto a channel is a later nicety.
-- **Library window:** browse, edit, import and export definitions.
+- **Library window:** browse and edit definitions. *(Not built yet; the library is edited as a file for now.)*
+- **Library sync / import review window** and **merge window:** see §5.
+- **Notice bars** under the menu for things the user should act on (remote library unavailable or different, read-only data folder, settings not saved), each with its own buttons and a close (×).
 
 Plain WPF controls. No styling work beyond being readable.
 
@@ -264,7 +315,7 @@ Plain WPF controls. No styling work beyond being readable.
 5. Assignment with `CompatibilityService`, the I/O Count tab and the Problems tab.
 6. Power: supply buses, supply states, current totals.
 7. Duplicate, then Copy-to.
-8. Library import/export and update-from-library reconciliation.
+8. Library import/export and remote-library sync *(done)*; update-from-library reconciliation.
 9. CSV/Markdown outputs.
 
 **First end-to-end slice:** add a 24V PNP sensor (`DigitalInput`) and an EL1809 → assign the sensor's DI to ch1 and its supply to a 24V bus → save → reopen → delete the sensor → ch1 is free and nothing else has changed.
@@ -282,7 +333,12 @@ Plain WPF controls. No styling work beyond being readable.
 - [ ] Every supply connection is assigned, on a bus, via-interface or listed as unsupplied; bus current totals are correct.
 - [ ] Duplicating "Left Station" gives an independent "Right Station" with no assignments.
 - [ ] Copy-to after adding a sensor to Left adds it, unassigned, to Right, and Right's existing assignments stay; a preview is shown first.
-- [ ] Exporting a library and importing it into another library merges cleanly and asks about conflicts.
+- [x] Exporting a library and importing it into another library merges cleanly and asks about conflicts.
+- [x] Copying the application folder to another location (or PC) keeps its library and settings; nothing is read from the user profile.
+- [x] Sync: a change made on one side only is identified as such and suggested for copying; a deletion is never applied without an explicit choice; nothing is pushed by default on a first sync.
+- [x] Sync: if the remote changes between the comparison and Apply, nothing is written and the changed items come back for review.
+- [x] Sync: an item changed on both sides can be merged field by field; one-sided field changes are taken automatically.
+- [x] An unreachable or broken remote library gives a notice with the reason and never blocks the app or changes the local library.
 - [ ] Changing a library definition does not change an existing project until "update from library" is run.
 - [ ] Save/close/reopen keeps the tree, IDs, assignments and derived counts.
 - [ ] A file with a duplicate ID, a dangling reference or broken YAML opens read-only with clear errors (or reports why it can't be opened); the original file is never overwritten.
@@ -303,7 +359,6 @@ The tool does the engineering bookkeeping. It does **not** certify that an elect
 - The exact attribute list per interface type, and the compatible-type table (settle during step 5, working from real XM3.5 devices).
 - Whether `Common` (0V) connections need the same three-state tracking as `Supply`, or simply follow their supply.
 - Whether drag-and-drop assignment is worth doing early.
-- Where shared libraries live (a network folder or a Git repo); this is only a process question, the app just reads and writes files.
 
 ## Appendix: file format
 

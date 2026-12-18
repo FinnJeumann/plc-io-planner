@@ -47,13 +47,29 @@
                 <MenuItem Header="Add _supply bus..." Click="AddSupplyBus_Click" />
             </MenuItem>
             <MenuItem Header="_Library">
+                <MenuItem Header="Review remote _differences..." Click="ReviewSync_Click" />
+                <MenuItem Header="_Check remote library now" Click="CheckRemote_Click" />
+                <MenuItem Header="Remote library _settings..." Click="SyncSettings_Click" />
+                <Separator />
+                <MenuItem Header="_Import from library file..." Click="ImportLibrary_Click" />
+                <MenuItem Header="_Export library..." Click="ExportLibrary_Click" />
+                <Separator />
                 <MenuItem Header="_Reload library" Click="ReloadLibrary_Click" />
                 <MenuItem Header="Open library _folder" Click="OpenLibraryFolder_Click" />
             </MenuItem>
         </Menu>
 
+        <!-- Notices (remote library unavailable / has differences, read-only data folder, ...). Built in code. -->
+        <StackPanel x:Name="NoticePanel" DockPanel.Dock="Top" />
+
         <StatusBar DockPanel.Dock="Bottom">
-            <TextBlock x:Name="StatusText" />
+            <StatusBarItem DockPanel.Dock="Right">
+                <TextBlock x:Name="SyncStatusText" Text="Library: offline" />
+            </StatusBarItem>
+            <Separator DockPanel.Dock="Right" />
+            <StatusBarItem>
+                <TextBlock x:Name="StatusText" />
+            </StatusBarItem>
         </StatusBar>
 
         <Grid>

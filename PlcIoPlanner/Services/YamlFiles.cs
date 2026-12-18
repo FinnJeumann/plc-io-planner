@@ -70,11 +70,19 @@ public static class YamlFiles
     public static void WriteAtomic(string path, string text)
     {
         var full = Path.GetFullPath(path);
-        var tmp = full + ".tmp";
-        File.WriteAllText(tmp, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        if (File.Exists(full))
-            File.Replace(tmp, full, full + ".bak");
-        else
-            File.Move(tmp, full);
+        // Unique temp name: two people saving the same shared file must not write into the same temp file.
+        var tmp = $"{full}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tmp, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            if (File.Exists(full))
+                File.Replace(tmp, full, full + ".bak");
+            else
+                File.Move(tmp, full);
+        }
+        finally
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 }

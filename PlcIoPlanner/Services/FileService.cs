@@ -36,32 +36,39 @@ public static class FileService
         string text;
         try { text = File.ReadAllText(path); }
         catch (Exception ex) { return new LoadResult<LibraryFile> { Problems = [Problem.Error($"Can't read library: {ex.Message}")] }; }
+        return ParseLibrary<LibraryFile>(text, Path.GetFileName(path));
+    }
 
-        var result = YamlFiles.FromYaml<LibraryFile>(text, "library file");
+    /// <summary>Parses and checks library text. T is LibraryFile, or a type derived from it (the sync base).</summary>
+    public static LoadResult<T> ParseLibrary<T>(string text, string name) where T : LibraryFile
+    {
+        var result = YamlFiles.FromYaml<T>(text, "library file");
         if (result.Value == null) return result;
 
         ValidationService.Normalize(result.Value);
-        return new LoadResult<LibraryFile> { Value = result.Value, Problems = ValidationService.ValidateDefinitions(result.Value, Path.GetFileName(path)) };
+        return new LoadResult<T> { Value = result.Value, Problems = ValidationService.ValidateDefinitions(result.Value, name) };
     }
 
     public static void SaveLibrary(LibraryFile library, string path) =>
         YamlFiles.WriteAtomic(path, YamlFiles.ToYaml(library));
 
-    /// <summary>
-    /// The user's working library: %APPDATA%\PlcIoPlanner\library.iolib.yaml.
-    /// On first run it is created from the sample library shipped next to the exe.
-    /// </summary>
-    public static string UserLibraryPath()
+    /// <summary>Missing file = default settings. A broken file also gives defaults, plus a warning; it is never fatal.</summary>
+    public static LoadResult<AppSettings> LoadSettings(string path)
     {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PlcIoPlanner");
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, "library" + LibraryExtension);
-        if (!File.Exists(path))
+        if (!File.Exists(path)) return new LoadResult<AppSettings> { Value = new AppSettings() };
+        string text;
+        try { text = File.ReadAllText(path); }
+        catch (Exception ex) { return new LoadResult<AppSettings> { Value = new AppSettings(), Problems = [Problem.Warning($"Can't read settings ({ex.Message}); using defaults.")] }; }
+
+        var r = YamlFiles.FromYaml<AppSettings>(text, "settings file");
+        if (r.Value != null) return r;
+        return new LoadResult<AppSettings>
         {
-            var sample = Path.Combine(AppContext.BaseDirectory, "Library", "sample" + LibraryExtension);
-            if (File.Exists(sample)) File.Copy(sample, path);
-            else SaveLibrary(new LibraryFile(), path);
-        }
-        return path;
+            Value = new AppSettings(),
+            Problems = r.Problems.Select(p => Problem.Warning($"Settings file {path}: {p.Message} Using defaults.")).ToList(),
+        };
     }
+
+    public static void SaveSettings(AppSettings settings, string path) =>
+        YamlFiles.WriteAtomic(path, YamlFiles.ToYaml(settings));
 }

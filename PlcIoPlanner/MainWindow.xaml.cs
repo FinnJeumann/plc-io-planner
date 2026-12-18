@@ -37,6 +37,12 @@ public partial class MainWindow : Window
     private LibraryFile _library = new();
     private string _libraryPath = "";
 
+    // ---- App folder, settings and library sync ----
+    private readonly AppPaths _paths = AppPaths.ForApp();
+    private AppSettings _settings = new();
+    /// <summary>The last comparison with the remote library (null when offline or unavailable).</summary>
+    private LibrarySyncSession? _syncSession;
+
     // ---- UI state ----
     /// <summary>What the details panel shows: a Node, HardwareInstance, SupplyBus or Cabinet.</summary>
     private object? _selected;
@@ -50,8 +56,21 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // Everything the app keeps lives in Data\ next to the exe, so the folder can be copied as-is.
+        var startupProblems = _paths.EnsureDataFolder();
+        var settings = FileService.LoadSettings(_paths.SettingsPath);
+        _settings = settings.Value!;
+        startupProblems.AddRange(settings.Problems);
+
         LoadLibrary(quiet: true);
         SetProject(ProjectService.NewProject(), null, []);
+
+        Loaded += async (_, _) =>
+        {
+            for (var i = 0; i < startupProblems.Count; i++)
+                ShowNotice($"startup-{i}", startupProblems[i].Message, warning: true);
+            await CheckRemoteAsync();
+        };
 
         // "PlcIoPlanner.exe some.ioproj.yaml" opens that file (also how Explorer passes a double-clicked file).
         var args = Environment.GetCommandLineArgs();
@@ -108,7 +127,7 @@ public partial class MainWindow : Window
         var rows = _analysis.AllConnectionRows();
         StatusText.Text = $"{_ps.AllDevices().Count()} devices · {_project.Hardware.Count} hardware parts · " +
                           $"{rows.Count(r => r.Assignment != null)}/{rows.Count} connections assigned · " +
-                          $"Library: {_library.Devices.Count} devices, {_library.Hardware.Count} hardware ({_libraryPath})";
+                          $"Library: {_library.Devices.Count} devices, {_library.Hardware.Count} hardware";
     }
 
     /// <summary>Returns false if the user cancelled.</summary>
@@ -135,6 +154,7 @@ public partial class MainWindow : Window
         var dlg = new OpenFileDialog
         {
             Filter = "I/O Planner project (*.ioproj.yaml)|*.ioproj.yaml|YAML files (*.yaml;*.yml)|*.yaml;*.yml|All files (*.*)|*.*",
+            InitialDirectory = ProjectFolder(),
         };
         if (dlg.ShowDialog(this) == true) OpenFile(dlg.FileName);
     }
@@ -150,6 +170,7 @@ public partial class MainWindow : Window
             return;
         }
         SetProject(result.Value, path, result.Problems);
+        RememberProjectFolder(path);
         if (_readOnly)
         {
             LeftTabs.SelectedItem = ProblemsTab;
@@ -188,13 +209,46 @@ public partial class MainWindow : Window
             Filter = "I/O Planner project (*.ioproj.yaml)|*.ioproj.yaml",
             FileName = _filePath != null ? Path.GetFileName(_filePath) : _project.Name + FileService.ProjectExtension,
             AddExtension = false,
+            InitialDirectory = _filePath != null ? Path.GetDirectoryName(_filePath) : ProjectFolder(),
         };
         if (dlg.ShowDialog(this) != true) return false;
         var path = dlg.FileName;
         if (!path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase))
             path += FileService.ProjectExtension;
         _filePath = path;
-        return Save();
+        var saved = Save();
+        if (saved) RememberProjectFolder(path);
+        return saved;
+    }
+
+    /// <summary>Where project dialogs start: the last folder used, else Data\Projects next to the exe.</summary>
+    private string ProjectFolder()
+    {
+        if (!string.IsNullOrWhiteSpace(_settings.LastProjectFolder))
+        {
+            var last = _paths.FromStored(_settings.LastProjectFolder);
+            if (Directory.Exists(last)) return last;
+        }
+        return _paths.ProjectsDir;
+    }
+
+    private void RememberProjectFolder(string filePath)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
+        if (dir == null) return;
+        var stored = _paths.ToStored(dir);
+        if (stored == _settings.LastProjectFolder) return;
+        _settings.LastProjectFolder = stored;
+        SaveSettings();
+    }
+
+    private void SaveSettings()
+    {
+        try { FileService.SaveSettings(_settings, _paths.SettingsPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowNotice("settings", $"Settings couldn't be saved ({ex.Message}). They apply until the app is closed.", warning: true);
+        }
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
@@ -229,7 +283,7 @@ public partial class MainWindow : Window
 
     private void LoadLibrary(bool quiet)
     {
-        _libraryPath = FileService.UserLibraryPath();
+        _libraryPath = _paths.LibraryPath;
         var r = FileService.LoadLibrary(_libraryPath);
         if (r.Value != null) _library = r.Value;
         if (r.Problems.Count > 0 && (!quiet || r.HasErrors))
@@ -242,10 +296,216 @@ public partial class MainWindow : Window
     {
         LoadLibrary(quiet: false);
         RefreshAll();
+        if (RemotePath != null) _ = CheckRemoteAsync();
     }
 
     private void OpenLibraryFolder_Click(object sender, RoutedEventArgs e) =>
         Process.Start("explorer.exe", $"/select,\"{_libraryPath}\"");
+
+    private const string LibraryFilter = "I/O Planner library (*.iolib.yaml)|*.iolib.yaml|YAML files (*.yaml;*.yml)|*.yaml;*.yml|All files (*.*)|*.*";
+
+    private void ExportLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Filter = LibraryFilter, FileName = "library" + FileService.LibraryExtension, AddExtension = false,
+            Title = "Export library",
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        var path = dlg.FileName;
+        if (!path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase))
+            path += FileService.LibraryExtension;
+        if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(_libraryPath), StringComparison.OrdinalIgnoreCase))
+        {
+            Dialogs.Error(this, "Export library", "That is the local library file itself. Choose another location.");
+            return;
+        }
+        try
+        {
+            // A straight copy of the file, so comments in it are kept.
+            File.Copy(_libraryPath, path, overwrite: true);
+            Dialogs.Info(this, "Export library", $"Library exported ({_library.Devices.Count} devices, {_library.Hardware.Count} hardware) to:\n{path}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Dialogs.Error(this, "Export failed", ex.Message);
+        }
+    }
+
+    private void ImportLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Filter = LibraryFilter, Title = "Import from library file" };
+        if (dlg.ShowDialog(this) != true) return;
+        var r = LibrarySyncSession.OpenImport(_libraryPath, dlg.FileName);
+        if (r.Session == null) { Dialogs.Error(this, "Can't import", r.Message); return; }
+        if (r.Session.DifferenceCount == 0) { Dialogs.Info(this, "Import", "That file has nothing your local library doesn't already have."); return; }
+
+        var w = new LibrarySyncWindow(r.Session) { Owner = this };
+        w.ShowDialog();
+        if (w.Applied) AfterLibraryWrite();
+    }
+
+    // ---- Remote ("sync") library ----
+
+    private string? RemotePath =>
+        string.IsNullOrWhiteSpace(_settings.RemoteLibraryPath) ? null : _paths.FromStored(_settings.RemoteLibraryPath.Trim());
+
+    /// <summary>
+    /// Compares the local library with the remote one (in the background: a network path can be slow)
+    /// and shows the outcome as a notice. Never changes either library.
+    /// </summary>
+    private async Task CheckRemoteAsync()
+    {
+        var remote = RemotePath;
+        ClearNotice("sync");
+        _syncSession = null;
+        if (remote == null)
+        {
+            SyncStatusText.Text = "Library: offline (no remote library set)";
+            return;
+        }
+        SyncStatusText.Text = "Checking remote library…";
+        var local = _libraryPath;
+        var basePath = _paths.SyncBasePath;
+        ShowSyncResult(await Task.Run(() => LibrarySyncSession.OpenSync(local, remote, basePath)));
+    }
+
+    private void ShowSyncResult(SyncOpenResult r)
+    {
+        ClearNotice("sync");
+        _syncSession = r.Session;
+        if (r.Session == null)
+        {
+            SyncStatusText.Text = r.Status == SyncOpenStatus.LocalError ? "Library: local library has errors" : "Remote library: unavailable";
+            var buttons = new List<(string, Action)>();
+            if (r.CanCreateRemote) buttons.Add(("Create it from my library", () => CreateRemoteLibrary(RemotePath!)));
+            buttons.Add(("Fix path…", () => SyncSettings_Click(this, new RoutedEventArgs())));
+            buttons.Add(("Retry", () => _ = CheckRemoteAsync()));
+            ShowNotice("sync", "Remote library unavailable. Working from the local library only.\n" + r.Message, warning: true, [.. buttons]);
+            return;
+        }
+        var n = r.Session.DifferenceCount;
+        if (n == 0)
+        {
+            SyncStatusText.Text = "Library: in sync with remote";
+            return;
+        }
+        SyncStatusText.Text = $"Remote library: {n} difference(s)";
+        ShowNotice("sync", $"The remote library and your local library have {n} difference(s).", warning: false,
+            ("Review…", ReviewSync));
+    }
+
+    private async void CheckRemote_Click(object sender, RoutedEventArgs e)
+    {
+        if (RemotePath == null) { Dialogs.Info(this, "Remote library", "No remote library is set (offline). Set one under Library → Remote library settings."); return; }
+        await CheckRemoteAsync();
+        if (_syncSession is { DifferenceCount: 0 }) Dialogs.Info(this, "Remote library", "Your local library is in sync with the remote library.");
+    }
+
+    private void ReviewSync_Click(object sender, RoutedEventArgs e) => ReviewSync();
+
+    private async void ReviewSync()
+    {
+        if (RemotePath == null) { Dialogs.Info(this, "Remote library", "No remote library is set (offline). Set one under Library → Remote library settings."); return; }
+        if (_syncSession == null) await CheckRemoteAsync();
+        if (_syncSession == null) return; // the notice says why
+
+        var w = new LibrarySyncWindow(_syncSession) { Owner = this };
+        w.ShowDialog();
+        if (w.Applied) LoadLibrary(quiet: true);
+        RefreshAll();
+        ShowSyncResult(new SyncOpenResult { Status = SyncOpenStatus.Ok, Session = _syncSession });
+    }
+
+    private async void SyncSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var path = Dialogs.AskPath(this, "Remote library",
+            "Shared library file to sync with, e.g. on a network drive. At start-up the app compares it with your local library " +
+            "and lets you review the differences; nothing is changed without your OK.\n\nLeave it empty to work offline (local library only).",
+            _settings.RemoteLibraryPath, LibraryFilter);
+        if (path == null) return;
+
+        if (path != "" && string.Equals(_paths.FromStored(path), Path.GetFullPath(_libraryPath), StringComparison.OrdinalIgnoreCase))
+        {
+            Dialogs.Error(this, "Remote library", "That is the local library itself. Choose the shared library file.");
+            return;
+        }
+        var changed = path != _settings.RemoteLibraryPath;
+        _settings.RemoteLibraryPath = path;
+        SaveSettings();
+        if (changed) TryDelete(_paths.SyncBasePath); // the sync base belongs to the old remote
+
+        if (path != "" && !File.Exists(_paths.FromStored(path)) && Directory.Exists(Path.GetDirectoryName(_paths.FromStored(path))) &&
+            Dialogs.Confirm(this, "Remote library", $"There is no library at\n{path}\n\nCreate it now as a copy of your local library?"))
+        {
+            CreateRemoteLibrary(_paths.FromStored(path));
+            return;
+        }
+        await CheckRemoteAsync();
+    }
+
+    private async void CreateRemoteLibrary(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) { Dialogs.Error(this, "Remote library", $"A file already exists at\n{path}"); return; }
+            File.Copy(_libraryPath, path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Dialogs.Error(this, "Couldn't create the remote library", ex.Message);
+            return;
+        }
+        await CheckRemoteAsync();
+    }
+
+    /// <summary>After the local library file was changed by an import: reload it and recompare with the remote.</summary>
+    private async void AfterLibraryWrite()
+    {
+        LoadLibrary(quiet: true);
+        RefreshAll();
+        if (RemotePath != null) await CheckRemoteAsync();
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    // ---- Notices: coloured bars under the menu, each with optional buttons and a close (×) ----
+
+    private void ShowNotice(string key, string text, bool warning, params (string label, Action action)[] buttons)
+    {
+        ClearNotice(key);
+        // [× at the far right]  message  [buttons right after the message]
+        var bar = new DockPanel { Margin = new Thickness(6, 4, 6, 0) };
+        var close = new Button { Content = "×", Padding = new Thickness(6, 0, 6, 0), ToolTip = "Hide", VerticalAlignment = VerticalAlignment.Center };
+        close.Click += (_, _) => ClearNotice(key);
+        DockPanel.SetDock(close, Dock.Right);
+        bar.Children.Add(close);
+        var content = new WrapPanel();
+        content.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+        foreach (var (label, action) in buttons)
+        {
+            var b = new Button { Content = label, VerticalAlignment = VerticalAlignment.Center };
+            b.Click += (_, _) => action();
+            content.Children.Add(b);
+        }
+        bar.Children.Add(content);
+
+        NoticePanel.Children.Add(new Border
+        {
+            Tag = key, Child = bar, Padding = new Thickness(0, 0, 0, 4), Margin = new Thickness(0, 0, 0, 1),
+            Background = new SolidColorBrush(warning ? Color.FromRgb(0xFF, 0xF1, 0xC6) : Color.FromRgb(0xE3, 0xEE, 0xFF)),
+        });
+    }
+
+    private void ClearNotice(string key)
+    {
+        foreach (var old in NoticePanel.Children.OfType<Border>().Where(b => (string)b.Tag == key).ToList())
+            NoticePanel.Children.Remove(old);
+    }
 
     // =====================================================================
     // Machine tree

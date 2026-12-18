@@ -56,6 +56,42 @@ public static class Dialogs
 
     private record PickItem<T>(T Item, string Text);
 
+    /// <summary>
+    /// A file path with Browse… and Clear buttons. Returns the path ("" if cleared), or null if cancelled.
+    /// </summary>
+    public static string? AskPath(Window owner, string title, string prompt, string initial, string filter)
+    {
+        var box = new TextBox { Text = initial, MinWidth = 520, Margin = new Thickness(0, 0, 6, 0) };
+        var browse = new Button { Content = "Browse…", Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 6, 0) };
+        var clear = new Button { Content = "Clear", Padding = new Thickness(8, 2, 8, 2) };
+        browse.Click += (_, _) =>
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = filter, CheckFileExists = false, Title = title };
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(box.Text);
+                if (!string.IsNullOrEmpty(dir) && System.IO.Directory.Exists(dir)) dlg.InitialDirectory = dir;
+            }
+            catch (ArgumentException) { }
+            if (dlg.ShowDialog(owner) == true) box.Text = dlg.FileName;
+        };
+        clear.Click += (_, _) => box.Text = "";
+
+        var row = new DockPanel { Margin = new Thickness(0, 6, 0, 10) };
+        DockPanel.SetDock(clear, Dock.Right);
+        DockPanel.SetDock(browse, Dock.Right);
+        row.Children.Add(clear);
+        row.Children.Add(browse);
+        row.Children.Add(box);
+
+        var (win, _) = MakeWindow(owner, title, new StackPanel
+        {
+            Children = { new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, MaxWidth = 700 }, row },
+        });
+        win.Loaded += (_, _) => box.Focus();
+        return win.ShowDialog() == true ? box.Text.Trim().Trim('"') : null;
+    }
+
     public static bool Confirm(Window owner, string title, string message) =>
         MessageBox.Show(owner, message, title, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
 
