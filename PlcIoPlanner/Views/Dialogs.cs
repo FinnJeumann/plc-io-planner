@@ -77,6 +77,34 @@ public static class Dialogs
         return win.ShowDialog() == true ? boxes.Select(b => b.Text.Trim()).ToArray() : null;
     }
 
+    /// <summary>
+    /// Find/replace for names, with a live "old → new" list. <paramref name="preview"/> turns a map into the lines shown.
+    /// Returns the map (possibly empty), or null if cancelled.
+    /// </summary>
+    public static Services.NameMap? AskNameMap(Window owner, string title, string prompt, Func<Services.NameMap, IEnumerable<string>> preview)
+    {
+        var find = new TextBox { Width = 180, Margin = new Thickness(0, 0, 12, 0) };
+        var replace = new TextBox { Width = 180 };
+        var list = new ListBox { Height = 300, MinWidth = 520, Margin = new Thickness(0, 8, 0, 0) };
+        void Update() => list.ItemsSource = preview(new Services.NameMap(find.Text, replace.Text)).ToList();
+        find.TextChanged += (_, _) => Update();
+        replace.TextChanged += (_, _) => Update();
+        Update();
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        row.Children.Add(new TextBlock { Text = "Find:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        row.Children.Add(find);
+        row.Children.Add(new TextBlock { Text = "Replace with:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        row.Children.Add(replace);
+
+        var (win, _) = MakeWindow(owner, title, new StackPanel
+        {
+            Children = { new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, MaxWidth = 560 }, row, list },
+        });
+        win.Loaded += (_, _) => find.Focus();
+        return win.ShowDialog() == true ? new Services.NameMap(find.Text, replace.Text) : null;
+    }
+
     public record ChannelSpec(int Count, string Type, int FirstLabel, string Voltage, string SignalRange, bool Shared);
 
     /// <summary>The library editor's "Add channels…": N numbered channels of one type.</summary>

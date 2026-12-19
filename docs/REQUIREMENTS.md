@@ -281,20 +281,33 @@ All of the above go through services. Views never edit assignments or counts dir
 
 ### Duplicate
 
-Right-click a group → **Duplicate**:
+Select a node → **Duplicate** (toolbar or right-click):
 
-- Makes a **deep, independent copy** of the subtree: new IDs for every node and device instance, the same definitions, **no channel assignments** (a copy needs its own channels).
-- A rename prompt with find/replace on names (e.g. "Left" → "Right").
-- Each copied node quietly stores `copiedFrom: <source node ID>`. This is a reference only, not a live link. Later edits to either side do not affect the other.
+- **A group:** a **deep, independent copy** of the subtree placed right after the original: new IDs for every node, the same definitions, notes and cabinet settings, **no assignments** (neither channels nor supply buses: a copy needs its own), "reviewed" cleared.
+- A rename prompt with **find/replace** on names (e.g. "Left" → "Right") and a live old → new list. If the top name comes out unchanged it gets " (copy)".
+- Each copied node quietly stores `copiedFrom: <ID of the original>`: the *first* node of its line, so copies of copies stay in the same family even if the original is deleted. This is a reference only, not a live link. Later edits to either side do not affect the other.
+- **A single device:** a plain new device with the same definition (asks for a name). It is not tracked as a copy.
 
 ### Copy to…
 
-Right-click a group → **Copy to…** → choose one or more target groups (copies of it are suggested first; any group may be chosen):
+Select a group → **Copy to…** (toolbar or right-click). One window: tick the target groups at the top (groups from the same original are listed first and already ticked; any group outside the source may be chosen, but not two nested in each other), each with its own find/replace for the names of added items (guessed from the group names: "Left Station" / "Right Station" → Left → Right). The change list below updates as targets are ticked.
 
-- Makes the targets' structure match the source: devices and subgroups added, removed or changed definition.
-- Source and target items are matched through `copiedFrom` lineage, falling back to relative name/path.
-- **Matched items keep their existing assignments** if those are still compatible. New items come in unassigned. Removed items release their channels.
-- A **preview** listing everything that will be added, removed, changed or unlinked is shown before anything is applied.
+- **Matching:** level by level. The children of two matched groups are paired by family (`copiedFrom ?? id`, so original ↔ copy in either direction, two copies of one original, copies of copies), ties broken by name, then by order. Leftovers are paired by name (as-is or with the find/replace applied), for groups that were built by hand; such a match records `copiedFrom` so it matches by family next time.
+- **Change rows** (two-sided, coloured; each with a tick box):
+
+  | Row | When | Default | Effect |
+  | --- | --- | --- | --- |
+  | **Add** (green) | in the source, not in the target | ticked | copied in, unassigned, renamed with find/replace |
+  | **Move** (blue) | the source has the item under another group (also into a group this copy adds, or out of a removed one) | ticked | moved; **assignments kept** |
+  | **Change definition** (blue) | the source device uses another definition | ticked | connections matched by ID: still-compatible assignments kept, the rest freed and listed |
+  | **Remove (deleted in source)** (red) | target item copied from something that no longer exists outside the targets being updated | ticked | removed, its channels freed and listed |
+  | **Only in target** (grey) | target item never in the source (e.g. a door switch only one side has) | **not ticked** | kept; tick to remove |
+
+  So copying Left → Right never removes something added only to Right, and copying Right → Left adds Right's new item to Left.
+- **Not touched on existing items:** names, notes, cabinet settings, reviewed flag, assignments (except as listed above).
+- **Order:** the target's items are put in the source's order; items only in the target stay after their old neighbour.
+- **Apply** asks for confirmation (with the number of removals) and then shows a summary of what was done and every assignment freed. There is no undo; reopening the saved file goes back.
+- Limits: a deletion is only recognised as "deleted in source" if no other copy outside the ticked targets still has the item (update all copies together to pass a deletion on); supply-bus links are not copied (later: mirroring assignments onto matching hardware).
 
 ## 12. User interface
 
@@ -313,7 +326,7 @@ Based on `basic_wireframe.drawio`: two main panes, plus a details area.
 └─────────────────────────────────────────────────────────────┘
 ```
 
-- **Tree tab:** add, rename, delete, move (drag) groups and devices; Duplicate and Copy-to; set the default cabinet on groups; "reviewed" checkbox on nodes.
+- **Tree tab:** add, rename, delete, move (drag) groups and devices; Duplicate and Copy-to (toolbar and right-click menu); set the default cabinet on groups; "reviewed" checkbox on nodes.
 - **I/O Count tab (derived, read-only):** totals per cabinet × interface type (required / assigned / unassigned), expandable to the list of devices behind each total. Filters for cabinet, subsystem, type and status.
 - **Problems tab:** unassigned, unsupplied, unverified, incompatible, cross-cabinet and load errors. Double-click jumps to the item.
 - **Hardware pane:** add hardware from the library to a cabinet/bus, reorder it (this is the E-bus order), see used/free per part, expand to channels.
@@ -339,7 +352,7 @@ Plain WPF controls. No styling work beyond being readable.
 4. Hardware pane: cabinets, buses, ordering, channel lists.
 5. Assignment with `CompatibilityService`, the I/O Count tab and the Problems tab.
 6. Power: supply buses, supply states, current totals.
-7. Duplicate, then Copy-to.
+7. Duplicate, then Copy-to *(done)*.
 8. Library import/export and remote-library sync *(done)*; update-from-library reconciliation.
 9. CSV/Markdown outputs.
 
@@ -358,8 +371,8 @@ Plain WPF controls. No styling work beyond being readable.
 - [ ] Every supply connection is assigned, on a bus, via-interface or listed as unsupplied; bus current totals are correct. *(via-interface done and tested)*
 - [x] Library editor: a 16-channel terminal can be created with the channel generator; connectors, pins, "supplied by" and the new header fields save and reload unchanged; editing one definition and saving leaves every other definition byte-for-byte the same; files without the new fields still load.
 - [x] Library editor: errors (no part number, no type, duplicate ids) block saving; removing a connector or connection leaves no dangling references.
-- [ ] Duplicating "Left Station" gives an independent "Right Station" with no assignments.
-- [ ] Copy-to after adding a sensor to Left adds it, unassigned, to Right, and Right's existing assignments stay; a preview is shown first.
+- [x] Duplicating "Left Station" gives an independent "Right Station" with no assignments.
+- [x] Copy-to after adding a sensor to Left adds it, unassigned, to Right, and Right's existing assignments stay; a preview is shown first. Items only in Right are kept; items deleted from Left are removed (ticked by default); moved items keep their assignments.
 - [x] Exporting a library and importing it into another library merges cleanly and asks about conflicts.
 - [x] Copying the application folder to another location (or PC) keeps its library and settings; nothing is read from the user profile.
 - [x] Sync: a change made on one side only is identified as such and suggested for copying; a deletion is never applied without an explicit choice; nothing is pushed by default on a first sync.

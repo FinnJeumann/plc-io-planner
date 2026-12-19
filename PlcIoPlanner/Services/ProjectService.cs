@@ -29,6 +29,9 @@ public class ProjectService(Project project)
 
     public IEnumerable<Node> AllDevices() => AllNodes().Where(n => n.IsDevice);
 
+    /// <summary>A node and everything below it, depth first.</summary>
+    public static IEnumerable<Node> Subtree(Node node) => Walk([node]);
+
     private static IEnumerable<Node> Walk(IEnumerable<Node> nodes)
     {
         foreach (var n in nodes)

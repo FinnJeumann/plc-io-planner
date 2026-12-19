@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private ProjectService _ps = null!;
     private AssignmentService _assign = null!;
     private AnalysisService _analysis = null!;
+    private CopyService _copy = null!;
     private string? _filePath;
     /// <summary>The project as YAML when it was last opened/saved. "Unsaved changes" = the YAML is different now.</summary>
     private string _savedYaml = "";
@@ -88,6 +89,7 @@ public partial class MainWindow : Window
         _ps = new ProjectService(project);
         _assign = new AssignmentService(_ps);
         _analysis = new AnalysisService(_ps, _assign);
+        _copy = new CopyService(_ps, _assign);
         _filePath = path;
         _loadProblems = loadProblems;
         _readOnly = loadProblems.Any(p => p.Severity == Severity.Error);
@@ -595,6 +597,70 @@ public partial class MainWindow : Window
         _ps.DeleteNode(node);
         _selected = null;
         Changed();
+    }
+
+    /// <summary>Groups: deep copy with find/replace on names. A single device: a new device with the same definition.</summary>
+    private void DuplicateNode_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readOnly || SelectedNode is not { } node) return;
+        Node copy;
+        if (node.IsDevice)
+        {
+            var name = Dialogs.AskText(this, "Duplicate device", "Name for the copy (channel assignments are not copied):", node.Name + " (copy)");
+            if (string.IsNullOrEmpty(name)) return;
+            copy = _copy.Duplicate(node, NameMap.None, name);
+        }
+        else
+        {
+            var nodes = ProjectService.Subtree(node).ToList();
+            var devices = nodes.Count(n => n.IsDevice);
+            var map = Dialogs.AskNameMap(this, "Duplicate group",
+                $"Copy '{node.Name}' and everything in it ({devices} device(s)). Channel and supply assignments are not copied.\n" +
+                "Find / replace renames the copies, e.g. Left → Right. Names that come out unchanged at the top get \" (copy)\".",
+                m => nodes.Select((n, i) =>
+                {
+                    var newName = m.Apply(n.Name);
+                    if (i == 0 && newName == n.Name) newName += " (copy)";
+                    return $"{new string(' ', 4 * (_ps.PathTo(n).Count - _ps.PathTo(node).Count))}{n.Name}   →   {newName}";
+                }));
+            if (map == null) return;
+            copy = _copy.Duplicate(node, map);
+        }
+        Changed();
+        SelectNode(copy);
+    }
+
+    private void CopyTo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readOnly || SelectedNode is not { } node) return;
+        if (node.IsDevice)
+        {
+            Dialogs.Info(this, "Copy to", "Copy to works on groups: select the group whose contents should be copied.");
+            return;
+        }
+        if (CopyToWindow.Show(this, _copy, _ps, node) is not { } r) return;
+        Changed();
+        var msg = $"Added {r.Added}, moved {r.Moved}, changed definition of {r.Changed}, removed {r.Removed}.";
+        if (r.Freed.Count > 0) msg += $"\n\n{r.Freed.Count} assignment(s) freed:\n" + string.Join("\n", r.Freed.Take(30)) + (r.Freed.Count > 30 ? "\n…" : "");
+        Dialogs.Info(this, "Copy to", msg);
+    }
+
+    /// <summary>Right-click selects the node under the mouse, so the context menu acts on it.</summary>
+    private void MachineTree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (FindAncestor<TreeViewItem>(e.OriginalSource as DependencyObject)?.DataContext is Node node)
+        {
+            node.IsSelected = true;
+            _selected = node;
+            ShowDetails();
+        }
+    }
+
+    private void MachineTree_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        foreach (var item in MachineTree.ContextMenu.Items.OfType<MenuItem>())
+            item.IsEnabled = !_readOnly && (item != CopyToMenu || SelectedNode is { IsDevice: false })
+                                        && (SelectedNode != null || item == AddGroupMenu);
     }
 
     private void NodeUp_Click(object sender, RoutedEventArgs e) { if (SelectedNode is { } n) { _ps.Reorder(n, -1); n.IsSelected = true; Changed(); } }

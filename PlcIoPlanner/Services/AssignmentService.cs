@@ -92,6 +92,46 @@ public class AssignmentService(ProjectService ps)
     }
 
     /// <summary>
+    /// The assignments a device would lose if it became <paramref name="newDef"/>: connections are matched by id,
+    /// and a link is kept only if that connection still exists and is not Blocked on its channel / bus (§10).
+    /// </summary>
+    public List<Assignment> WouldFree(Node device, DeviceDefinition newDef) =>
+        Project.Assignments.Where(a => a.DeviceId == device.Id).Where(a =>
+        {
+            var conn = newDef.Connections.FirstOrDefault(c => c.Id == a.ConnectionId);
+            if (conn == null) return true;
+            if (a.IsChannel)
+            {
+                var hw = ps.FindHardware(a.HardwareId);
+                var ch = hw == null ? null : Channel(hw, a.ChannelId ?? "");
+                return ch == null || CompatibilityService.Check(conn, ch).Level == CompatLevel.Blocked;
+            }
+            var bus = ps.FindSupplyBus(a.SupplyBusId);
+            return bus == null || CompatibilityService.Check(conn, bus).Level == CompatLevel.Blocked;
+        }).ToList();
+
+    /// <summary>Points a device at another definition, keeping every assignment that still fits. Returns the ones removed.</summary>
+    public List<Assignment> ChangeDefinition(Node device, DeviceDefinition newDef)
+    {
+        var freed = WouldFree(device, newDef);
+        foreach (var a in freed) Project.Assignments.Remove(a);
+        device.DefinitionId = newDef.Id;
+        return freed;
+    }
+
+    /// <summary>"Output on EL1809(1) ch 3", for messages.</summary>
+    public string Describe(Assignment a)
+    {
+        var device = ps.FindNode(a.DeviceId);
+        var conn = device == null ? null : Connection(device, a.ConnectionId);
+        var connName = $"{device?.Name ?? a.DeviceId} / {conn?.Name ?? a.ConnectionId}";
+        if (!a.IsChannel) return $"{connName} on {ps.FindSupplyBus(a.SupplyBusId)?.Name ?? a.SupplyBusId}";
+        var hw = ps.FindHardware(a.HardwareId);
+        var ch = hw == null ? null : Channel(hw, a.ChannelId ?? "");
+        return $"{connName} on {hw?.Designation ?? a.HardwareId} ch {ch?.Label ?? a.ChannelId}";
+    }
+
+    /// <summary>
     /// Everything this connection could be assigned to right now: free (or shared) compatible channels,
     /// plus supply buses for power connections. Blocked targets are left out. Sorted: same cabinet first,
     /// then Ok before Unverified, then hardware order.

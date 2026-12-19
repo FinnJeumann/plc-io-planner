@@ -95,6 +95,8 @@
                             <Button Content="+ Device" Click="AddDevice_Click" ToolTip="Place a device from the library under the selected group" />
                             <Button Content="Rename" Click="RenameNode_Click" />
                             <Button Content="Delete" Click="DeleteNode_Click" />
+                            <Button Content="Duplicate" Click="DuplicateNode_Click" ToolTip="Copy the selected group (with find/replace on names) or device. Assignments are not copied." />
+                            <Button Content="Copy to…" Click="CopyTo_Click" ToolTip="Make other groups match the selected group (with a preview)" />
                             <Button Content="▲" Click="NodeUp_Click" ToolTip="Move up" />
                             <Button Content="▼" Click="NodeDown_Click" ToolTip="Move down" />
                             <TextBlock Text="Drag nodes onto a group to move them." Style="{StaticResource Label}" Margin="8,0,0,0" />
@@ -104,7 +106,21 @@
                                   PreviewMouseLeftButtonDown="MachineTree_PreviewMouseLeftButtonDown"
                                   PreviewMouseMove="MachineTree_PreviewMouseMove"
                                   Drop="MachineTree_Drop" AllowDrop="True"
-                                  KeyDown="MachineTree_KeyDown">
+                                  KeyDown="MachineTree_KeyDown"
+                                  PreviewMouseRightButtonDown="MachineTree_PreviewMouseRightButtonDown"
+                                  ContextMenuOpening="MachineTree_ContextMenuOpening">
+                            <TreeView.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem x:Name="AddGroupMenu" Header="Add _group..." Click="AddGroup_Click" />
+                                    <MenuItem Header="Add _device..." Click="AddDevice_Click" />
+                                    <Separator />
+                                    <MenuItem Header="_Rename..." Click="RenameNode_Click" InputGestureText="F2" />
+                                    <MenuItem Header="D_uplicate..." Click="DuplicateNode_Click" />
+                                    <MenuItem x:Name="CopyToMenu" Header="_Copy to..." Click="CopyTo_Click" />
+                                    <Separator />
+                                    <MenuItem Header="De_lete" Click="DeleteNode_Click" InputGestureText="Del" />
+                                </ContextMenu>
+                            </TreeView.ContextMenu>
                             <TreeView.ItemContainerStyle>
                                 <Style TargetType="TreeViewItem">
                                     <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
