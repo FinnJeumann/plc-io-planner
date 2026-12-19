@@ -9,6 +9,42 @@ public class FileTests : IDisposable
     public void Dispose() => Directory.Delete(_dir, recursive: true);
     private string PathFor(string name) => Path.Combine(_dir, name);
 
+    [Theory]
+    [InlineData("currentDraw_mA")]   // the documented key, written from now on
+    [InlineData("currentDrawMA")]    // what older versions of the app wrote
+    public void Current_draw_reads_both_spellings_and_writes_the_documented_one(string key)
+    {
+        var yaml = $"""
+            schemaVersion: 1
+            devices:
+              - id: d
+                partNumber: P
+                connections:
+                  - {"{"} id: s, name: +V, type: Supply, {key}: 35 {"}"}
+            """;
+        var r = FileService.ParseLibrary<LibraryFile>(yaml, "test");
+        Assert.False(r.HasErrors, string.Join("\n", r.Problems));
+        Assert.Equal(35, r.Value!.Devices[0].Connections[0].CurrentDraw_mA);
+
+        var written = YamlFiles.ToYaml(r.Value);
+        Assert.Contains("currentDraw_mA: 35", written);
+        Assert.DoesNotContain("currentDrawMA", written);
+    }
+
+    [Theory]
+    [InlineData("capacity_mA")]
+    [InlineData("capacityMA")]
+    public void Bus_capacity_reads_both_spellings_and_writes_the_documented_one(string key)
+    {
+        var bus = YamlFiles.FromYaml<SupplyBus>($"id: b\nname: Main 24V\nvoltage: 24V\n{key}: 5000\n", "test");
+        Assert.Empty(bus.Problems);
+        Assert.Equal(5000, bus.Value!.Capacity_mA);
+
+        var written = YamlFiles.ToYaml(bus.Value);
+        Assert.Contains("capacity_mA: 5000", written);
+        Assert.DoesNotContain("capacityMA", written);
+    }
+
     [Fact]
     public void Sample_library_loads_without_errors_or_warnings()
     {

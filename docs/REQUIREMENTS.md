@@ -111,9 +111,15 @@ The library is where reuse comes from: define the Panasonic GX-H8A-P once and pl
 - Is edited in the app with the **library editor** (below). It only ever edits the *local* library; changes reach a shared library through sync.
 - **Export:** the whole library, written to a `.iolib.yaml` (Library → Export library). Exporting selected definitions only may come later.
 - **Import:** pick any `.iolib.yaml`; it is compared with the local library in the same review window as sync (below), and the user chooses per item what to copy in. The imported file is never changed. Identical items are skipped. *(A "keep both, renamed" choice for ID clashes is not built yet.)*
-- **Placing** a definition in a project copies it into the project file. Later library edits do **not** change existing projects.
-- **Update from library:** an explicit action per definition. It shows the differences and then reconciles the affected assignments (§9).
-- **Save to library:** a definition created or edited inside a project can be pushed back to the library.
+- **Placing** a definition in a project copies it into the project file. Later library edits do **not** change existing projects. Placing another item of a definition the project already has uses the project's copy (so all items in a project agree); if that copy differs from the library, the app says so.
+- **Project definitions vs library** (Library → Update project from library…, or right-click a device → Update from library… for just its definition). One window lists every definition in the project that differs from the local library, devices and hardware:
+  - Per row: kind, name, how many items use it, "differs from library" / "not in library", what updating would do ("no assignments affected", "2 assignment(s) freed", "1 assignment(s) become unverified"), and an **action**: *Update project from library* (default for differing rows), *Save project's version to library*, *Add to library* (only choice besides Skip for rows not in the library), or *Skip* (default for rows not in the library).
+  - The selected row shows the differences field by field (project vs library, changed rows highlighted) and what happens to each assignment.
+  - Apply asks for confirmation, listing every assignment that will be freed. The library file is written first; if that fails nothing is changed. Project changes have no undo. A summary follows.
+  - **Update** replaces the project's copy and reconciles assignments as in §10: matched by connection/channel id; still compatible → kept; Unverified → kept (shows yellow); connection/channel removed or now Blocked → freed and listed (supply-bus links are re-checked against the bus voltage); a channel that changed from shared to exclusive keeps only its first assignment.
+  - **Save to library** writes the project's copy into the local library (replacing the library's version, or adding it). Useful for definitions that came in with someone else's project file. The project is not changed.
+  - The status bar says how many project definitions differ from the library.
+- **Unused definitions:** when deleting a device, group or hardware part leaves a definition with no users in the project, the app asks whether to remove the project's copy too (one dialog listing all of them). If removed, placing it again later takes a fresh copy from the library.
 
 ### Shared ("remote") library and sync
 
@@ -271,8 +277,8 @@ Every `Supply`/`Common` connection (+24V, 0V, +5V, 48V, …) is tracked and alwa
 | Delete device / group | Confirm with a count of the affected devices and assignments, then free their channels |
 | Delete hardware | Confirm, free its links, and mark the connections that were on it as unassigned |
 | Rename / move device or group | All links kept (IDs do not change). Cabinet re-evaluated if the inherited default changes |
-| Change device definition / "update from library" | Connections matched by local ID. Matches that are still compatible are kept; changed or incompatible ones are flagged; removed ones are freed and reported |
-| Change hardware definition | Same, matched by channel ID |
+| Change device definition / "update from library" | Connections matched by local ID. Still compatible → kept (Unverified ones kept and shown yellow); removed or now incompatible → freed and reported before applying (§5) |
+| Change hardware definition / "update from library" | Same, matched by channel ID; a channel made exclusive keeps only its first assignment |
 | Reorder hardware within a bus | Order only; assignments are untouched |
 
 All of the above go through services. Views never edit assignments or counts directly.
@@ -353,7 +359,7 @@ Plain WPF controls. No styling work beyond being readable.
 5. Assignment with `CompatibilityService`, the I/O Count tab and the Problems tab.
 6. Power: supply buses, supply states, current totals.
 7. Duplicate, then Copy-to *(done)*.
-8. Library import/export and remote-library sync *(done)*; update-from-library reconciliation.
+8. Library import/export and remote-library sync *(done)*; update-from-library reconciliation and save to library *(done)*.
 9. CSV/Markdown outputs.
 
 **First end-to-end slice:** add a 24V PNP sensor (`DigitalInput`) and an EL1809 → assign the sensor's DI to ch1 and its supply to a 24V bus → save → reopen → delete the sensor → ch1 is free and nothing else has changed.
@@ -379,7 +385,7 @@ Plain WPF controls. No styling work beyond being readable.
 - [x] Sync: if the remote changes between the comparison and Apply, nothing is written and the changed items come back for review.
 - [x] Sync: an item changed on both sides can be merged field by field; one-sided field changes are taken automatically.
 - [x] An unreachable or broken remote library gives a notice with the reason and never blocks the app or changes the local library.
-- [ ] Changing a library definition does not change an existing project until "update from library" is run.
+- [x] Changing a library definition does not change an existing project until "update from library" is run.
 - [ ] Save/close/reopen keeps the tree, IDs, assignments and derived counts.
 - [ ] A file with a duplicate ID, a dangling reference or broken YAML opens read-only with clear errors (or reports why it can't be opened); the original file is never overwritten.
 - [ ] The exported I/O schedule and BOM agree with what the app shows.

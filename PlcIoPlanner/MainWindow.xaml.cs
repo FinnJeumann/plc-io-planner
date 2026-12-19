@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private AssignmentService _assign = null!;
     private AnalysisService _analysis = null!;
     private CopyService _copy = null!;
+    private LibraryUpdateService _libUpdate = null!;
     private string? _filePath;
     /// <summary>The project as YAML when it was last opened/saved. "Unsaved changes" = the YAML is different now.</summary>
     private string _savedYaml = "";
@@ -90,6 +91,7 @@ public partial class MainWindow : Window
         _assign = new AssignmentService(_ps);
         _analysis = new AnalysisService(_ps, _assign);
         _copy = new CopyService(_ps, _assign);
+        _libUpdate = new LibraryUpdateService(_ps, _assign);
         _filePath = path;
         _loadProblems = loadProblems;
         _readOnly = loadProblems.Any(p => p.Severity == Severity.Error);
@@ -127,9 +129,11 @@ public partial class MainWindow : Window
         Title = $"PLC I/O Planner — {_project.Name} — {file}{(IsDirty ? " *" : "")}{(_readOnly ? "  [READ-ONLY: file has errors]" : "")}";
 
         var rows = _analysis.AllConnectionRows();
+        var differ = _libUpdate.CountDifferences(_library);
         StatusText.Text = $"{_ps.AllDevices().Count()} devices · {_project.Hardware.Count} hardware parts · " +
                           $"{rows.Count(r => r.Status is not (ConnStatus.Unassigned or ConnStatus.Unsupplied))}/{rows.Count} connections assigned · " +
-                          $"Library: {_library.Devices.Count} devices, {_library.Hardware.Count} hardware";
+                          $"Library: {_library.Devices.Count} devices, {_library.Hardware.Count} hardware" +
+                          (differ > 0 ? $" · {differ} project definition(s) differ from the library (Library → Update project from library)" : "");
     }
 
     /// <summary>Returns false if the user cancelled.</summary>
@@ -314,6 +318,59 @@ public partial class MainWindow : Window
         if (w == null) return;
         w.ShowDialog();
         if (w.Saved) AfterLibraryWrite();
+    }
+
+    private void UpdateFromLibrary_Click(object sender, RoutedEventArgs e) => UpdateFromLibrary(null, null);
+
+    private void UpdateDeviceFromLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedNode is not { IsDevice: true } node || _ps.DeviceDef(node.DefinitionId) is not { } def) return;
+        UpdateFromLibrary(LibrarySyncService.Key(DefKind.Device, def.Id), def.DisplayName);
+    }
+
+    /// <summary>Opens the project-vs-library window (all definitions, or just one), then refreshes and reports.</summary>
+    private void UpdateFromLibrary(string? onlyKey, string? onlyName)
+    {
+        if (_readOnly) { Dialogs.Error(this, "Read-only", "This project has load errors and can't be changed."); return; }
+        var r = UpdateFromLibraryWindow.Show(this, _libUpdate, new DefinitionSetSource(_library, _libraryPath), onlyKey, onlyName);
+        if (r == null) return;
+        if (r.Saved > 0) AfterLibraryWrite(); else Changed();
+        var msg = $"Updated {r.Updated} definition(s) in the project, saved {r.Saved} to the library.";
+        if (r.Freed.Count > 0) msg += $"\n\n{r.Freed.Count} assignment(s) freed:\n" + string.Join("\n", r.Freed.Take(30)) + (r.Freed.Count > 30 ? "\n…" : "");
+        Dialogs.Info(this, "Update from library", msg);
+    }
+
+    /// <summary>
+    /// After a delete: offer to drop the project's copies of definitions nothing uses any more,
+    /// so adding the part again later takes a fresh copy from the library.
+    /// </summary>
+    private void OfferToRemoveUnusedDefinitions(IEnumerable<string> deviceDefIds, IEnumerable<string> hardwareDefIds)
+    {
+        var unused = _ps.UnusedDefinitions(deviceDefIds, hardwareDefIds);
+        if (unused.Count == 0) return;
+        var msg = unused.Count == 1
+            ? $"Nothing in the project uses '{unused[0].DisplayName}' any more.\n\nRemove its definition from the project too? Adding it again later will take a fresh copy from the library."
+            : "Nothing in the project uses these definitions any more:\n\n" + string.Join("\n", unused.Select(d => "  " + d.DisplayName)) +
+              "\n\nRemove them from the project too? Adding them again later will take fresh copies from the library.";
+        if (!Dialogs.Confirm(this, "Remove unused definition", msg)) return;
+        foreach (var d in unused) _ps.RemoveDefinition(d);
+        Changed();
+    }
+
+    /// <summary>Adding a part whose definition the project already has uses the project's copy; say so if it differs from the library.</summary>
+    private void WarnIfProjectCopyDiffers(IDefinition libraryDef)
+    {
+        IDefinition? projectDef = libraryDef switch
+        {
+            DeviceDefinition d => _ps.DeviceDef(d.Id),
+            HardwareDefinition h => _ps.HardwareDef(h.Id),
+            _ => null,
+        };
+        if (projectDef == null || !_libUpdate.DiffersFromLibrary(projectDef, _library)) return;
+        Dialogs.Info(this, "Project copy used",
+            $"This project already has its own copy of '{projectDef.DisplayName}', and it differs from the library.\n\n" +
+            "The new item uses the project's copy, like the others already placed. To use the library's version, " +
+            "run Library → Update project from library.");
     }
 
     private const string LibraryFilter = "I/O Planner library (*.iolib.yaml)|*.iolib.yaml|YAML files (*.yaml;*.yml)|*.yaml;*.yml|All files (*.*)|*.*";
@@ -568,6 +625,7 @@ public partial class MainWindow : Window
         if (def == null) return;
         var name = Dialogs.AskText(this, "Add device", "Name for this device (e.g. 'Y Homing Sensor'):", def.PartNumber);
         if (string.IsNullOrEmpty(name)) return;
+        WarnIfProjectCopyDiffers(def);
         var node = _ps.AddDevice(parent, def, name);
         Changed();
         SelectNode(node);
@@ -597,6 +655,7 @@ public partial class MainWindow : Window
         _ps.DeleteNode(node);
         _selected = null;
         Changed();
+        OfferToRemoveUnusedDefinitions(devices.Select(d => d.DefinitionId).OfType<string>(), []);
     }
 
     /// <summary>Groups: deep copy with find/replace on names. A single device: a new device with the same definition.</summary>
@@ -660,6 +719,7 @@ public partial class MainWindow : Window
     {
         foreach (var item in MachineTree.ContextMenu.Items.OfType<MenuItem>())
             item.IsEnabled = !_readOnly && (item != CopyToMenu || SelectedNode is { IsDevice: false })
+                                        && (item != UpdateDeviceMenu || SelectedNode is { IsDevice: true })
                                         && (SelectedNode != null || item == AddGroupMenu);
     }
 
@@ -887,6 +947,7 @@ public partial class MainWindow : Window
             _library.Hardware.OrderBy(h => h.PartNumber),
             h => $"{h.PartNumber}   —   {h.Description}   ({h.Channels.Count} ch){(h.Verified == null ? "   (not verified)" : "")}");
         if (def == null) return;
+        WarnIfProjectCopyDiffers(def);
         var hw = _ps.AddHardware(def, cabId);
         _selected = hw;
         _hwExpanded[$"cab:{cabId}"] = true;
@@ -903,6 +964,7 @@ public partial class MainWindow : Window
         _ps.DeleteHardware(hw);
         _selected = null;
         Changed();
+        OfferToRemoveUnusedDefinitions([], [hw.DefinitionId]);
     }
 
     private void HardwareUp_Click(object sender, RoutedEventArgs e) { if (_selected is HardwareInstance hw) { _ps.ReorderHardware(hw, -1); Changed(); } }

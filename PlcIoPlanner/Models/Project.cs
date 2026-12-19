@@ -48,8 +48,11 @@ public class SupplyBus : ModelBase
     public string Voltage { get; set; } = "24V";
     public string? CabinetId { get; set; }
     /// <summary>Optional. Comparing load against capacity is a later feature.</summary>
-    [YamlMember(Alias = "capacity_mA")]
+    [YamlMember(Alias = "capacity_mA", ApplyNamingConventions = false)]
     public double? Capacity_mA { get; set; }
+    /// <summary>Older files: the app used to write this key as "capacityMA". Still read; never written.</summary>
+    [YamlMember(Alias = "capacityMA", ApplyNamingConventions = false)]
+    public double? LegacyCapacityMA { get => null; set { if (value != null) Capacity_mA ??= value; } }
 }
 
 public enum NodeKind { Group, Device }

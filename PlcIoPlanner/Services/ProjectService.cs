@@ -113,6 +113,28 @@ public class ProjectService(Project project)
             Project.Definitions.Hardware.Add(YamlFiles.Clone(libraryDef));
     }
 
+    /// <summary>
+    /// Of the given definition ids, the embedded definitions nothing in the project uses any more
+    /// (asked about after a delete, so re-adding the part later takes a fresh copy from the library).
+    /// </summary>
+    public List<IDefinition> UnusedDefinitions(IEnumerable<string> deviceDefIds, IEnumerable<string> hardwareDefIds)
+    {
+        var usedDevices = AllDevices().Select(n => n.DefinitionId).ToHashSet();
+        var usedHardware = Project.Hardware.Select(h => h.DefinitionId).ToHashSet();
+        var devIds = deviceDefIds.ToHashSet();
+        var hwIds = hardwareDefIds.ToHashSet();
+        return Project.Definitions.Devices.Where(d => devIds.Contains(d.Id) && !usedDevices.Contains(d.Id)).Cast<IDefinition>()
+            .Concat(Project.Definitions.Hardware.Where(h => hwIds.Contains(h.Id) && !usedHardware.Contains(h.Id)))
+            .ToList();
+    }
+
+    /// <summary>Removes an embedded definition. Only call for one nothing uses (see UnusedDefinitions).</summary>
+    public void RemoveDefinition(IDefinition def)
+    {
+        if (def is DeviceDefinition d) Project.Definitions.Devices.Remove(d);
+        else if (def is HardwareDefinition h) Project.Definitions.Hardware.Remove(h);
+    }
+
     /// <summary>Removes a node and everything below it, and frees their channels. Returns the assignments removed.</summary>
     public List<Assignment> DeleteNode(Node node)
     {

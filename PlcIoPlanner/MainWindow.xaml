@@ -48,6 +48,7 @@
             </MenuItem>
             <MenuItem Header="_Library">
                 <MenuItem Header="_Edit library..." Click="EditLibrary_Click" FontWeight="Bold" />
+                <MenuItem Header="_Update project from library..." Click="UpdateFromLibrary_Click" />
                 <Separator />
                 <MenuItem Header="Review remote _differences..." Click="ReviewSync_Click" />
                 <MenuItem Header="_Check remote library now" Click="CheckRemote_Click" />
@@ -117,6 +118,7 @@
                                     <MenuItem Header="_Rename..." Click="RenameNode_Click" InputGestureText="F2" />
                                     <MenuItem Header="D_uplicate..." Click="DuplicateNode_Click" />
                                     <MenuItem x:Name="CopyToMenu" Header="_Copy to..." Click="CopyTo_Click" />
+                                    <MenuItem x:Name="UpdateDeviceMenu" Header="Update from _library..." Click="UpdateDeviceFromLibrary_Click" />
                                     <Separator />
                                     <MenuItem Header="De_lete" Click="DeleteNode_Click" InputGestureText="Del" />
                                 </ContextMenu>

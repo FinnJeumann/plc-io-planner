@@ -41,8 +41,14 @@ public class ConnectionDefinition : IPortDefinition
     public string Type { get; set; } = "";
     public Dictionary<string, string> Attributes { get; set; } = [];
     /// <summary>Only meaningful on Supply connections.</summary>
-    [YamlMember(Alias = "currentDraw_mA")]
+    [YamlMember(Alias = "currentDraw_mA", ApplyNamingConventions = false)]
     public double? CurrentDraw_mA { get; set; }
+    /// <summary>
+    /// Older files: the app used to write this key as "currentDrawMA". Still read; never written
+    /// (always null when saving, so it is left out).
+    /// </summary>
+    [YamlMember(Alias = "currentDrawMA", ApplyNamingConventions = false)]
+    public double? LegacyCurrentDrawMA { get => null; set { if (value != null) CurrentDraw_mA ??= value; } }
     /// <summary>
     /// Power connections only: the id of another connection of this device that supplies it
     /// (e.g. +24V through the IO-Link port). It then counts as supplied once that connection is assigned.
